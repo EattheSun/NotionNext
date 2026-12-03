@@ -5,13 +5,18 @@ export async function fetchGlobalAllData(...args) {
   try {
     const response = await fetch('http://127.0.0.1:18763/api/site-settings', { cache: 'no-store' })
     if (!response.ok) return props
-    const { TITLE, DESCRIPTION, AUTHOR, HEO_POST_LIST_COVER } = (await response.json()).values
+    const { TITLE, DESCRIPTION, AUTHOR, HEO_POST_LIST_COVER,
+      HEO_HERO_RECOMMEND_POST_TAG, HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME } = (await response.json()).values
     // 保留字符串 false，让 HEO siteConfig 越过旧版假值回退判断。
     const cover = ['true', 'false'].includes(HEO_POST_LIST_COVER) ? { HEO_POST_LIST_COVER } : {}
+    const recommendation = {
+      HEO_HERO_RECOMMEND_POST_TAG: HEO_HERO_RECOMMEND_POST_TAG ?? '推荐',
+      HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME ?? 'false'
+    }
     return {
       ...props,
       siteInfo: { ...props.siteInfo, title: TITLE, description: DESCRIPTION },
-      NOTION_CONFIG: { ...props.NOTION_CONFIG, TITLE, DESCRIPTION, AUTHOR, ...cover }
+      NOTION_CONFIG: { ...props.NOTION_CONFIG, TITLE, DESCRIPTION, AUTHOR, ...cover, ...recommendation }
     }
   } catch {
     return props

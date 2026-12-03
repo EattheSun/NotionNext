@@ -2,6 +2,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
+const { installHeroSettings } = require('./推荐设置适配.cjs')
 
 function readVerifiedFile(bundle, relative, expected) {
   const bytes = fs.readFileSync(path.join(bundle, relative))
@@ -25,14 +26,30 @@ function installPublication(bundle, runtime) {
   if (!api.includes(entry) || !api.includes(resolver)) throw Error('HEO 候选接口与发布适配不匹配')
 
   const site = manifest.site
-  const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true) }
+  const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true),
+    HEO_HERO_RECOMMEND_POST_TAG: site.heroRecommendTag ?? '推荐',
+    HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false) }
   const info = { title: site.title, description: site.description, link: site.origin }
+  const navigation = site.navigation
+  const menuFiles = new Map()
+  if (navigation !== undefined) {
+    if (!Array.isArray(navigation)) throw Error('发布包菜单格式无效')
+    settings.CUSTOM_MENU = true
+    for (const component of ['MenuItemDrop.js', 'MenuItemCollapse.js']) {
+      const filename = path.join(runtime, 'themes/heo/components', component)
+      const text = fs.readFileSync(filename, 'utf8')
+      const inheritedTarget = 'href={sLink.href} target={link?.target}'
+      if (!text.includes(inheritedTarget)) throw Error('HEO 子菜单组件与发布适配不匹配')
+      menuFiles.set(filename, text.replace(inheritedTarget, 'href={sLink.href} target={sLink.target ?? link?.target}'))
+    }
+  }
   const wrapper = `
 export async function fetchGlobalAllData(...args) {
   const props = await fetchCandidateSiteData(...args)
   return {
     ...props,
     siteInfo: { ...props.siteInfo, ...${JSON.stringify(info)} },
+    ${navigation === undefined ? '' : 'customMenu: ' + JSON.stringify(navigation) + ','}
     NOTION_CONFIG: { ...props.NOTION_CONFIG, ...${JSON.stringify(settings)} }
   }
 }
@@ -43,6 +60,8 @@ export async function fetchGlobalAllData(...args) {
   fs.mkdirSync(path.join(runtime, 'styles'), { recursive: true })
   fs.writeFileSync(path.join(runtime, stylePath), style)
   fs.writeFileSync(apiPath, adapted + wrapper)
+  installHeroSettings(runtime)
+  for (const [filename, content] of menuFiles) fs.writeFileSync(filename, content)
   for (const relative of ['lib/db/confirmed.json','public/rss/feed.xml','public/rss/atom.xml','public/rss/feed.json']) {
     fs.mkdirSync(path.dirname(path.join(runtime, relative)), { recursive: true })
     fs.copyFileSync(path.join(bundle, relative), path.join(runtime, relative))

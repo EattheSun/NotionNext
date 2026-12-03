@@ -19,8 +19,10 @@ PORT = 18763
 sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
 from article_statement import statement_html, strip_statement
 
-SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true"}
-SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5}
+SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true",
+                 "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false"}
+SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5,
+               "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5}
 
 def site_settings(db):
     row = db.execute("SELECT version, values_json FROM site_settings_versions ORDER BY version DESC LIMIT 1").fetchone()
@@ -266,13 +268,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_error(413)
                 request = json.loads(self.rfile.read(size))
                 values = request['values']
-                if values.keys() not in (SITE_LIMITS.keys(), SITE_LIMITS.keys() - {"HEO_POST_LIST_COVER"}):
+                if not {"TITLE", "DESCRIPTION", "AUTHOR"} <= values.keys() <= SITE_LIMITS.keys():
                     raise ValueError
-                if any(not isinstance(value, str) or not 0 < len(value.strip()) <= SITE_LIMITS[key] for key, value in values.items()):
+                if any(not isinstance(value, str) or len(value.strip()) > SITE_LIMITS[key] for key, value in values.items()):
                     raise ValueError
                 clean = {key: value.strip() for key, value in values.items()}
-                if clean.get('HEO_POST_LIST_COVER', 'true') not in ('true', 'false'):
-                    raise ValueError
+                for key, value in clean.items():
+                    if not value and key != "HEO_HERO_RECOMMEND_POST_TAG":
+                        raise ValueError
+                    if key in ("HEO_POST_LIST_COVER", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME") and value not in ("true", "false"):
+                        raise ValueError
             except (TypeError, AttributeError, KeyError, ValueError):
                 return self.send_error(400)
             with database() as db:

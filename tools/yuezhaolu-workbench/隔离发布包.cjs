@@ -66,7 +66,16 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
   if (origin.protocol !== 'https:' || origin.username || origin.password || input.site.origin !== origin.origin) throw Error('官网域名必须为规范 HTTPS 来源')
   const showPostCover = input.site.showPostCover ?? true
   if (typeof showPostCover !== 'boolean') throw Error('文章列表封面设置无效')
-  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover }
+  const heroRecommendTag = input.site.heroRecommendTag ?? '推荐'
+  const heroRecommendSortByUpdated = input.site.heroRecommendSortByUpdated ?? false
+  if (typeof heroRecommendTag !== 'string' || heroRecommendTag.length > 80 || typeof heroRecommendSortByUpdated !== 'boolean') {
+    throw Error('首页推荐设置无效')
+  }
+  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated }
+  if (Object.hasOwn(input.site, 'navigationItems')) {
+    if (!Array.isArray(layout.navigation)) throw Error('网站菜单无效')
+    site.navigation = layout.navigation
+  }
   const routes = new Set()
   const feedIds = new Set()
   const works = new Set()
@@ -130,18 +139,22 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
   ]) }
 }
 
-function readLayout(bodies) {
+function readLayout(bodies, navigationItems) {
   // 复用工作台预览的声明去重与渲染规则。文稿经标准输入传入，不进入命令行。
   const library = path.join(__dirname, '../../01-总资料/排版主题')
   const program = [
     'import json, sys',
     'sys.path.insert(0, sys.argv[1])',
+    'sys.path.insert(0, sys.argv[2])',
     'from article_statement import strip_statement, statement_html',
-    'bodies = [strip_statement(body) for body in json.load(sys.stdin)]',
-    'json.dump(dict(bodies=bodies, statementHtml=statement_html("moon", inline=False)), sys.stdout, ensure_ascii=False)'
+    'from site_navigation import heo_menu, validate',
+    'payload = json.load(sys.stdin)',
+    'result = dict(bodies=[strip_statement(body) for body in payload["bodies"]], statementHtml=statement_html("moon", inline=False))',
+    'if "navigationItems" in payload: result["navigation"] = heo_menu(validate(payload["navigationItems"]))',
+    'json.dump(result, sys.stdout, ensure_ascii=False)'
   ].join('\n')
-  const result = execFileSync('python3', ['-B', '-X', 'utf8', '-c', program, library], {
-    input: JSON.stringify(bodies), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
+  const result = execFileSync('python3', ['-B', '-X', 'utf8', '-c', program, library, __dirname], {
+    input: JSON.stringify({bodies, navigationItems}), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
   })
   return JSON.parse(result)
 }
@@ -154,7 +167,7 @@ async function main() {
   const { parseFragment } = await import(pathToFileURL(resolve('parse5')).href)
   const input = JSON.parse(fs.readFileSync(inputFile, 'utf8'))
   if (!Array.isArray(input.items)) throw Error('缺少明确选中的作品列表')
-  const layout = readLayout(input.items.map(item => item.snapshot.articles[0].body))
+  const layout = readLayout(input.items.map(item => item.snapshot.articles[0].body), input.site.navigationItems)
   const articleCss = fs.readFileSync(path.join(__dirname, 'HEO本地预览/黑金排版.css'))
   const artifact = buildPublication(input, mediaRoot, { marked, parseFragment, layout, articleCss })
   const root = path.resolve(outputRoot)

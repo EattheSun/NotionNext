@@ -13,6 +13,12 @@ def compare(expected, entries):
     for rows, label in ((expected, "恢复清单"), (entries, "发布包")):
         if len({row["workId"] for row in rows}) != len(rows):
             issues.append(label + "有重复作品标识")
+    route_owners = {}
+    for row in entries:
+        for route in {row["canonicalPath"], *row["aliases"]}:
+            owner = route_owners.setdefault(route, row["workId"])
+            if owner != row["workId"]:
+                issues.append("同一网址指向多个作品 " + route)
     by_id = {row["workId"]: row for row in entries}
     wanted = {row["workId"] for row in expected}
     for extra in sorted(by_id.keys() - wanted):
@@ -80,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scope", type=Path, help="拟恢复范围 JSON")
     parser.add_argument("bundle", type=Path, help="隔离包目录")
+    parser.add_argument("--receipt", type=Path, help="对照同一候选已归档的实机验收清单，核查正文摘要")
     args = parser.parse_args()
     scope = json.loads(args.scope.read_text())
     manifest = json.loads((args.bundle / "manifest.json").read_text())
@@ -90,6 +97,14 @@ def main():
     actual = [dict(workId=r["workId"], canonicalPath=r["href"], aliases=r["aliases"]) for r in records]
     issues.extend("正文索引：" + issue for issue in compare(scope["works"], actual))
     issues.extend(check_outputs(args.bundle, manifest, records))
+    if args.receipt:
+        receipt = json.loads(args.receipt.read_text())
+        if receipt["releaseId"] != manifest["releaseId"]:
+            issues.append("验收清单属于其他发布版本")
+        expected_bodies = {r["workId"]: r["bodySha256"] for r in receipt["works"]}
+        bodies = {r["workId"]: hashlib.sha256(r["localHtml"].encode()).hexdigest() for r in records}
+        if expected_bodies != bodies:
+            issues.append("正文内容与已归档版本不符")
     if issues:
         parser.exit(1, "\n".join(issues) + "\n")
     print(f"范围与网址相符，共 {len(actual)} 条。生产公开许可另行确认。")

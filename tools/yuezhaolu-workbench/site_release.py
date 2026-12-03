@@ -10,6 +10,7 @@ import tempfile
 from urllib.parse import urlsplit
 
 import editable_document
+import site_navigation
 
 ORIGIN = "https://yuezhaolu.com"
 RELEASE_VERSION = "workbench-1"
@@ -140,7 +141,10 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
     manifest = {
         'schemaVersion': 1, 'scope': 'isolated-publication', 'rendererVersion': RELEASE_VERSION,
         'site': dict(origin=ORIGIN, title=site['TITLE'], description=site['DESCRIPTION'], author=site['AUTHOR'],
-                     showPostCover=site.get('HEO_POST_LIST_COVER', 'true') == 'true'),
+                     showPostCover=site.get('HEO_POST_LIST_COVER', 'true') == 'true',
+                     heroRecommendTag=site.get('HEO_HERO_RECOMMEND_POST_TAG', '推荐'),
+                     heroRecommendSortByUpdated=site.get('HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME', 'false') == 'true',
+                     navigationItems=site_navigation.read(db)['items']),
         'items': [],
     }
     with tempfile.TemporaryDirectory(prefix='moon-release-input-') as temporary:
