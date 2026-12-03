@@ -73,6 +73,8 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
   }
   const postsPerPage = input.site.postsPerPage ?? 12
   if (!Number.isSafeInteger(postsPerPage) || postsPerPage < 1) throw Error('文章每页篇数无效')
+  const postsSortBy = input.site.postsSortBy ?? 'manual'
+  if (!['manual', 'date'].includes(postsSortBy)) throw Error('文章列表顺序无效')
   const { beiAn, beiAnLink, beiAnGongAn } = input.site
   for (const [value, limit] of [[beiAn, 120], [beiAnLink, 2048], [beiAnGongAn, 120]]) {
     if (value != null && (typeof value !== 'string' || value.length > limit)) throw Error('备案设置无效')
@@ -85,7 +87,7 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
     }
   }
   if (beiAnGongAn && !/[0-9]+号?$/.test(beiAnGongAn)) throw Error('公安备案号格式无效')
-  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, beiAn, beiAnLink, beiAnGongAn }
+  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn }
   if (Object.hasOwn(input.site, 'navigationItems')) {
     if (!Array.isArray(layout.navigation)) throw Error('网站菜单无效')
     site.navigation = layout.navigation

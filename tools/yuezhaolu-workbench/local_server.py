@@ -20,10 +20,10 @@ sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
 from article_statement import statement_html, strip_statement
 
 SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true",
-                 "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false", "POSTS_PER_PAGE": "12",
+                 "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false", "POSTS_PER_PAGE": "12", "POSTS_SORT_BY": "manual",
                  "BEI_AN": "粤ICP备2026195796号-2", "BEI_AN_LINK": "https://beian.miit.gov.cn/", "BEI_AN_GONGAN": ""}
 SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5,
-               "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5, "POSTS_PER_PAGE": 16,
+               "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5, "POSTS_PER_PAGE": 16, "POSTS_SORT_BY": 6,
                "BEI_AN": 120, "BEI_AN_LINK": 2048, "BEI_AN_GONGAN": 120}
 
 def site_settings(db):
@@ -166,6 +166,14 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("BEGIN")
                 config = site_settings(db)
                 config['navigation'] = site_navigation.heo_menu(site_navigation.read(db)['items'])
+                history = db.execute("""
+                    SELECT historicalUrl FROM article_order
+                    JOIN historical_routes USING(id) ORDER BY position
+                """)
+                config['articleOrder'] = [
+                    match[1] for row in history
+                    if (match := re.fullmatch(r"https://yuezhaolu\.com/article/(" + editable_document.UUID + r")", row['historicalUrl'] or ""))
+                ]
                 return self.output(json.dumps(config, ensure_ascii=False).encode())
         if path == '/api/site-settings':
             with database() as db:
@@ -287,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
                     if key in ("HEO_POST_LIST_COVER", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME") and value not in ("true", "false"):
                         raise ValueError
                     if key == "POSTS_PER_PAGE" and (not re.fullmatch(r"[1-9][0-9]*", value) or int(value) > 9007199254740991):
+                        raise ValueError
+                    if key == "POSTS_SORT_BY" and value not in ("manual", "date"):
                         raise ValueError
                     if key == "BEI_AN_LINK" and value:
                         link = urlsplit(value)

@@ -32,7 +32,7 @@ function installPublication(bundle, runtime) {
   const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true),
     HEO_HERO_RECOMMEND_POST_TAG: site.heroRecommendTag ?? '推荐',
     HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false),
-    POSTS_PER_PAGE: site.postsPerPage ?? 12, BEI_AN: site.beiAn ?? undefined,
+    POSTS_PER_PAGE: site.postsPerPage ?? 12, POSTS_SORT_BY: site.postsSortBy ?? 'manual', BEI_AN: site.beiAn ?? undefined,
     BEI_AN_LINK: site.beiAnLink ?? undefined, BEI_AN_GONGAN: site.beiAnGongAn ?? undefined }
   const info = { title: site.title, description: site.description, link: site.origin }
   const navigation = site.navigation
@@ -40,10 +40,12 @@ function installPublication(bundle, runtime) {
   const menuFiles = navigation === undefined ? [] : navigationComponentChanges(runtime)
   if (navigation !== undefined) settings.CUSTOM_MENU = true
   const wrapper = `
+import { orderWebsiteLists } from './workbench-post-order'
+
 export async function fetchGlobalAllData(...args) {
   const props = await fetchCandidateSiteData(...args)
   return {
-    ...props,
+    ...orderWebsiteLists(props, ${JSON.stringify(settings.POSTS_SORT_BY)}),
     siteInfo: { ...props.siteInfo, ...${JSON.stringify(info)} },
     ${navigation === undefined ? '' : 'customMenu: ' + JSON.stringify(navigation) + ','}
     NOTION_CONFIG: { ...props.NOTION_CONFIG, ...${JSON.stringify(settings)} }
@@ -56,6 +58,7 @@ export async function fetchGlobalAllData(...args) {
   fs.mkdirSync(path.join(runtime, 'styles'), { recursive: true })
   fs.writeFileSync(path.join(runtime, stylePath), style)
   fs.writeFileSync(apiPath, adapted + wrapper)
+  fs.copyFileSync(path.join(__dirname, "文章排序.js"), path.join(runtime, "lib/db/workbench-post-order.js"))
   installHeroSettings(runtime)
   installPagination(runtime)
   installRegistrationFooter(runtime)

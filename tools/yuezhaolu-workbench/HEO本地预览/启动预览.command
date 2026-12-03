@@ -10,6 +10,7 @@ mkdir -p "$run/pages/workbench/[id]"
 cp "$here/article-layout.js" "$run/article-layout.js"
 cp "$here/文章预览.js" "$run/pages/workbench/[id]/[version].js"
 if [[ -f "$here/黑金排版.css" ]]; then cp "$here/黑金排版.css" "$run/public/workbench-article.css"; fi
+cp "$here/文章排序.js" "$run/lib/db/workbench-post-order.js"
 site_api="$run/lib/db/SiteDataApi.js"
 sed 's/^export async function fetchGlobalAllData(/async function fetchCandidateSiteData(/' "$candidate/lib/db/SiteDataApi.js" > "$site_api"
 cat "$here/站点配置.js" >> "$site_api"
