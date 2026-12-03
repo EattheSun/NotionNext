@@ -6,13 +6,16 @@ from hashlib import sha256
 from html import unescape
 from html.parser import HTMLParser
 from http.client import HTTPException
+from ipaddress import IPv4Address
+from http.client import HTTPSConnection
+import socket
 import json
 from pathlib import Path
 import re
 import tarfile
 from urllib.error import HTTPError
 from urllib.parse import quote, unquote, urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, build_opener
 import xml.etree.ElementTree as ET
 
 PRODUCTION = 'https://yuezhaolu.com'
@@ -59,10 +62,26 @@ class SameOriginRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetcher(origin):
+class OriginAddressHandler(HTTPSHandler):
+    def __init__(self, address):
+        super().__init__()
+        self.address = address
+
+    def https_open(self, request):
+        def connection(host, **kwargs):
+            conn = HTTPSConnection(host, **kwargs)
+            # 只替换 TCP 目的地，HTTPSConnection 仍用请求域名校验证书和发送 SNI。
+            def connect_to_origin(destination, timeout, source_address):
+                return socket.create_connection((self.address, destination[1]), timeout, source_address)
+            conn._create_connection = connect_to_origin
+            return conn
+        return self.do_open(connection, request)
+
+
+def fetcher(origin, address=None):
     def get(path):
         # 用直连避免系统代理将本机请求转发。正式 HTTPS 仍按系统信任链验证。
-        client = build_opener(ProxyHandler({}), SameOriginRedirect(origin))
+        client = build_opener(ProxyHandler({}), SameOriginRedirect(origin), *([OriginAddressHandler(address)] if address else []))
         try:
             reply = client.open(route_url(origin, path), timeout=20)
         except HTTPError as error:
@@ -236,16 +255,19 @@ def main():
     mode.add_argument('--port', type=int, default=3398, help='本机回环端口，默认 3398')
     mode.add_argument('--production', action='store_true', help='只读验收 https://yuezhaolu.com，最多并行两个请求')
     mode.add_argument('--standby-host', type=standby_origin, metavar='域名', help='匿名验收独立 HTTPS 备用域名')
+    mode.add_argument('--origin-ip', type=IPv4Address, metavar='IPv4', help='以正式域名校验证书，直连指定源站')
     parser.add_argument('--output', type=Path, required=True, help='新回执文件路径')
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('端口须在 1 至 65535')
-    origin = PRODUCTION if args.production else (args.standby_host or f'http://127.0.0.1:{args.port}')
+    origin = PRODUCTION if args.production or args.origin_ip else (args.standby_host or f'http://127.0.0.1:{args.port}')
     try:
         expected = checklist(args.checklist)
         with args.output.open('x', encoding='utf-8') as receipt:
-            report = audit(expected, fetcher(origin), workers=2 if args.production or args.standby_host else 4)
+            report = audit(expected, fetcher(origin, str(args.origin_ip) if args.origin_ip else None), workers=2 if args.production or args.origin_ip or args.standby_host else 4)
             report['origin'] = origin
+            if args.origin_ip:
+                report['originIp'] = str(args.origin_ip)
             json.dump(report, receipt, ensure_ascii=False, indent=2)
             receipt.write('\n')
     except (OSError, ValueError, KeyError, TypeError, tarfile.TarError) as error:
