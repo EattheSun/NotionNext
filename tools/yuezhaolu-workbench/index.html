@@ -203,11 +203,44 @@ function previewControls(w,parent){
     }
   };
 }
+function articleMetadata(w,parent){
+  const panel=el('details',null,parent);
+  el('summary','官网摘要与标签',panel);
+  const form=el('form',null,panel);
+  const summary=el('textarea',null,el('label','摘要',form));
+  const tags=el('textarea',null,el('label','标签（每行一个）',form));
+  const save=el('button','保存',form), hint=el('p','',form);
+  hint.setAttribute('role','status');
+  let version=null;
+  const url='/api/article-metadata/'+encodeURIComponent(w.id);
+  panel.ontoggle=async()=>{
+    if(!panel.open || version!==null)return;
+    summary.disabled=tags.disabled=save.disabled=true;
+    try{
+      const response=await fetch(url);
+      if(!response.ok)throw Error();
+      const fields=await response.json();
+      summary.value=fields.summary;tags.value=fields.tags.join('\n');version=fields.version;
+      summary.disabled=tags.disabled=save.disabled=false;hint.textContent='';
+    }catch{hint.textContent='读取失败，请收起后重试。'}
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();save.disabled=true;
+    try{
+      const response=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({version,summary:summary.value,tags:tags.value.split('\n').map(t=>t.trim()).filter(Boolean)})});
+      if(response.status===409){hint.textContent='另一窗口已修改，请复制当前输入后刷新核对。';return;}
+      if(!response.ok)throw Error();
+      const fields=await response.json();version=fields.version;hint.textContent='已保存';
+    }catch{hint.textContent='保存失败，请重试。';}finally{save.disabled=false;}
+  };
+}
 function publicationDetails(w,parent){
   const code=statusOf(w);
   el('h3','官网发布状态',parent);publicationBadge(w,parent,showPublicationEditor);
   if(w.unpublishedChanges)el('p','本地有尚未发布的修改',parent);
   if(location.protocol==='file:'||!SiteOrder.items)return;
+  articleMetadata(w,parent);
   const panel=el('details',null,parent);panel.dataset.publicationEditor='';el('summary','修改这篇文章的状态',panel);
   const form=el('form',null,panel);
   const field=el('label','状态',form), select=el('select',null,field);

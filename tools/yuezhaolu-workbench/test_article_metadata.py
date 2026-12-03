@@ -1,0 +1,70 @@
+"""使用临时数据库、合成文章与实际 HTTP 和发布生成器验证官网字段。"""
+import http.client
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import local_server as server
+import site_release as release
+
+
+class MetadataTest(unittest.TestCase):
+    def test_http_to_release(self):
+        source = server.ROOT
+        candidate = release._candidate(source)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            work, hidden, legacy = (str(uuid4()) for _ in range(3))
+            works = [dict(id=key, title='示例', body='公开测试正文', source='原博客数据库本地导出',
+                          notionId=remote) for key, remote in ((work, legacy), (hidden, str(uuid4())))]
+            (root / 'data.js').write_text('items='+json.dumps(works))
+            (root / '隔离发布包.cjs').symlink_to(source / '隔离发布包.cjs')
+            metadata = ({w['id']: w for w in works}, {legacy: dict(summary='历史摘要', tags=['历史'],
+                        publishDate='2020-01-01', href='/test/read')}, {})
+            with patch.object(server, 'ROOT', root), patch.object(release, '_metadata', return_value=metadata):
+                server.initialize()
+                with server.database() as db:
+                    db.execute("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?, 'live','','',3)", (work,))
+                with server.HTTPServer(('127.0.0.1', 0), server.Handler) as httpd, patch.object(server, 'PORT', httpd.server_port):
+                    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+                    thread.start()
+                    def request(method, data=None, key=work):
+                        conn = http.client.HTTPConnection('127.0.0.1', httpd.server_port, timeout=5)
+                        try:
+                            conn.request(method, '/api/article-metadata/'+key, json.dumps(data) if data else None,
+                                         {'Origin': 'http://127.0.0.1:'+str(httpd.server_port)})
+                            response = conn.getresponse()
+                            return response.status, json.load(response) if response.status == 200 else None
+                        finally:
+                            conn.close()
+
+                    def generate():
+                        with server.database() as db:
+                            receipt = release.generate(db, root, server.site_settings(db), server.publication_fields,
+                                                       server.freeze_preview, candidate=candidate, output=root/'output')
+                        path = root/'output'/receipt['releaseId']/'lib/db/confirmed.json'
+                        records = json.loads(path.read_text())
+                        self.assertEqual([r['workId'] for r in records], [work])
+                        self.assertEqual(records[0]['href'], '/test/read')
+                        return records[0]
+
+                    try:
+                        self.assertEqual(request('GET'), (200, dict(summary='历史摘要', tags=['历史'], version=0)))
+                        edit = dict(version=0, summary='新摘要', tags=[' 专题 ', '专题'])
+                        code, saved = request('PUT', edit)
+                        self.assertEqual(code, 200)
+                        self.assertEqual(request('GET'), (200, saved))
+                        self.assertEqual(request('PUT', edit)[0], 409)
+                        self.assertEqual(request('PUT', edit, hidden)[0], 200)
+                        published = generate()
+                        self.assertEqual((published['summary'], published['tags']), ('新摘要', ['专题']))
+                        self.assertEqual(request('PUT', dict(version=saved['version'], summary='', tags=[]))[0], 200)
+                        cleared = generate()
+                        self.assertEqual((cleared['summary'], cleared['tags']), ('', []))
+                    finally:
+                        httpd.shutdown()
+                        thread.join()

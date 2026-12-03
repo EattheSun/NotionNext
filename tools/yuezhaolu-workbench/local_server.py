@@ -131,6 +131,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed(): return self.send_error(403)
         path = unquote(urlsplit(self.path).path)
+        metadata = re.fullmatch('/api/article-metadata/('+editable_document.UUID+')',path)
+        if metadata:
+            with database() as db:
+                if not db.execute("SELECT 1 FROM articles WHERE id=?", (metadata[1],)).fetchone():
+                    return self.send_error(404)
+                works, baseline, _ = site_release._metadata(ROOT, site_release._candidate(ROOT))
+                inherited = baseline.get(works.get(metadata[1], {}).get('notionId'), {})
+                result = site_release.article_metadata(db, metadata[1], inherited)
+            return self.output(json.dumps(result, ensure_ascii=False).encode())
         image = re.fullmatch(r'/preview-media/([a-f0-9]{64})',path)
         if image:
             with database() as db:
@@ -258,6 +267,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         if not self.allowed() or self.headers.get('Origin') not in (None,'http://'+self.headers['Host']): return self.send_error(403)
+        metadata = re.fullmatch('/api/article-metadata/('+editable_document.UUID+')',self.path)
+        if metadata:
+            if self.headers.get('Origin') != 'http://' + self.headers['Host']:
+                return self.send_error(403)
+            try:
+                length = int(self.headers.get('Content-Length',0))
+                if not 0 < length <= 131072:
+                    return self.send_error(413)
+                values = json.loads(self.rfile.read(length))
+                summary, tags, version = values['summary'], values['tags'], values['version']
+                if not isinstance(summary,str) or not isinstance(tags,list) or type(version) is not int:
+                    raise ValueError
+                if any(not isinstance(t,str) or not t.strip() for t in tags):
+                    raise ValueError
+                tags = list(dict.fromkeys(t.strip() for t in tags))
+            except (KeyError, TypeError, ValueError):
+                return self.send_error(400)
+            with database() as db:
+                db.execute('BEGIN IMMEDIATE')
+                if not db.execute("SELECT 1 FROM articles WHERE id=?", (metadata[1],)).fetchone():
+                    return self.send_error(404)
+                current = site_release.article_metadata(db, metadata[1], {})
+                if current['version'] != version:
+                    return self.send_error(409)
+                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags) VALUES(?,?,?)",
+                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False)))
+                result = dict(version=row.lastrowid,summary=summary,tags=tags)
+            return self.output(json.dumps(result,ensure_ascii=False).encode())
         if self.path == '/api/site-navigation':
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:
                 return self.send_error(403)

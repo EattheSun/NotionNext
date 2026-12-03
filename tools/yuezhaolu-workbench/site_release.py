@@ -21,6 +21,10 @@ class ReleaseError(ValueError):
 
 
 def initialize(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS article_metadata_versions(
+        version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL)""")
+    db.execute("CREATE INDEX IF NOT EXISTS metadata_by_article ON article_metadata_versions(id,version)")
+
     db.execute("""
         CREATE TABLE IF NOT EXISTS site_release_receipts(
             sequence INTEGER PRIMARY KEY,
@@ -56,6 +60,13 @@ def _metadata(root, candidate):
         if re.fullmatch(editable_document.UUID, legacy_id):
             feed_ids[legacy_id] = item.get('id') or item['url']
     return {work['id']: work for work in works}, {row['id']: row for row in baseline}, feed_ids
+
+
+def article_metadata(db, article_id, inherited):
+    row = db.execute("SELECT version,summary,tags FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
+    if row:
+        return dict(version=row[0], summary=row[1], tags=json.loads(row[2]))
+    return dict(version=0, summary=inherited.get('summary') or '', tags=inherited.get('tags') or [])
 
 
 def _identity(article, works, baseline, feed_ids):
@@ -155,6 +166,8 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
         directory = Path(temporary)
         for article in selected:
             identity = _identity(article, works, baseline, feed_ids)
+            fields = article_metadata(db, article['id'], identity)
+            identity.update(summary=fields['summary'], tags=fields['tags'])
             snapshot = freeze_preview(db, article)
             _copy_frozen_media(db, directory, snapshot)
             revision = db.execute("SELECT saved_at FROM revisions WHERE id=? ORDER BY version DESC LIMIT 1", (article['id'],)).fetchone()
