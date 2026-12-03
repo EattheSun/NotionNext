@@ -22,9 +22,11 @@ class ReleaseError(ValueError):
 
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS article_metadata_versions(
-        version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL, category TEXT)""")
+        version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL, category TEXT, website_title TEXT)""")
     if "category" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
         db.execute("ALTER TABLE article_metadata_versions ADD COLUMN category TEXT")
+    if "website_title" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
+        db.execute("ALTER TABLE article_metadata_versions ADD COLUMN website_title TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS metadata_by_article ON article_metadata_versions(id,version)")
 
     db.execute("""

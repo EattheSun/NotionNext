@@ -34,7 +34,15 @@ def current_article_metadata(db, article_id):
     works, baseline, _ = site_release._metadata(ROOT, site_release._candidate(ROOT))
     work = works.get(article_id, {})
     inherited = {'category': work.get('category', ''), **baseline.get(work.get('notionId'), {})}
-    return site_release.article_metadata(db, article_id, inherited)
+    result = site_release.article_metadata(db, article_id, inherited)
+    row = db.execute("SELECT title FROM articles WHERE id=?", (article_id,)).fetchone()
+    result["title"] = website_title(db, article_id, row["title"])
+    return result
+
+
+def website_title(db, article_id, original):
+    row = db.execute("SELECT website_title FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
+    return row[0] if row and row[0] is not None else original
 
 
 def database():
@@ -91,8 +99,9 @@ def material_routes():
             routes[route] = target
     return routes
 
-def article_digest(article):
-    return hashlib.sha256(json.dumps([article['title'],article['body']],ensure_ascii=False).encode()).hexdigest()
+def article_digest(article, db=None):
+    title = website_title(db, article['id'], article['title']) if db is not None else article['title']
+    return hashlib.sha256(json.dumps([title,article['body']],ensure_ascii=False).encode()).hexdigest()
 
 def publication_fields(db, article):
     event = db.execute("SELECT * FROM publication_events WHERE id=? ORDER BY sequence DESC LIMIT 1",(article['id'],)).fetchone()
@@ -102,7 +111,7 @@ def publication_fields(db, article):
     return dict(publicationStatus=status,publicationEvidence=event['evidence'] if event else '',
                 publicationCheckedAt=event['checked'] if event else '',
                 publicationManual=bool(event and event['rule_version'] == 3),
-                unpublishedChanges=bool(status=='live' and article_digest(article)!=event['digest']))
+                unpublishedChanges=bool(status=='live' and article_digest(article, db)!=event['digest']))
 
 def freeze_preview(db, article):
     files = []
@@ -114,7 +123,7 @@ def freeze_preview(db, article):
         digest = hashlib.sha256(content).hexdigest()
         db.execute('INSERT OR IGNORE INTO preview_media VALUES(?,?,?)', (digest, mimetypes.guess_type(file)[0], content))
         files.append(dict(source=relative, url='/preview-media/' + digest, sha256=digest))
-    item = dict(id=article['id'], title=article['title'], body=article['body'], attachments=files)
+    item = dict(id=article['id'], title=website_title(db, article['id'], article['title']), body=article['body'], attachments=files)
     version = hashlib.sha256(json.dumps(item, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     snapshot = dict(schemaVersion=1, version=version, scope='local-preview', articles=[item])
     manifest = json.dumps(snapshot, ensure_ascii=False)
@@ -205,6 +214,8 @@ class Handler(BaseHTTPRequestHandler):
                     ORDER BY position IS NULL, position, articles.rowid
                 """)]
                 for row in rows:
+                    row['sourceTitle'] = row['title']
+                    row['title'] = website_title(db, row['id'], row['title'])
                     manifest = row.pop('previewManifest')
                     if manifest:
                         preview_data = json.loads(manifest)
@@ -284,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
                 summary, tags, version = values['summary'], values['tags'], values['version']
                 if not isinstance(summary,str) or not isinstance(tags,list) or type(version) is not int:
                     raise ValueError
+                if 'title' in values and (not isinstance(values['title'], str) or not values['title'].strip()):
+                    raise ValueError
                 if 'category' in values and not isinstance(values['category'], str):
                     raise ValueError
                 if any(not isinstance(t,str) or not t.strip() for t in tags):
@@ -299,9 +312,10 @@ class Handler(BaseHTTPRequestHandler):
                 if current['version'] != version:
                     return self.send_error(409)
                 category = values.get('category', current['category']).strip()
-                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags,category) VALUES(?,?,?,?)",
-                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False),category))
-                result = dict(version=row.lastrowid,summary=summary,tags=tags,category=category)
+                title = values.get("title", current["title"]).strip()
+                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags,category,website_title) VALUES(?,?,?,?,?)",
+                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False),category,title))
+                result = dict(version=row.lastrowid,summary=summary,tags=tags,category=category,title=title)
             return self.output(json.dumps(result,ensure_ascii=False).encode())
         if self.path == '/api/site-navigation':
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:
@@ -382,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
                 article = db.execute("SELECT articles.*, historicalUrl FROM articles LEFT JOIN historical_routes USING(id) WHERE articles.id=?",(publication[1],)).fetchone()
                 if not article: return self.send_error(404)
                 db.execute("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,?,?,?,3)",
-                           (publication[1],status,'',article_digest(article)))
+                           (publication[1],status,'',article_digest(article, db)))
                 fields = publication_fields(db,article)
             return self.output(json.dumps(fields,ensure_ascii=False).encode())
         if self.path == '/api/order':

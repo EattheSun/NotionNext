@@ -207,6 +207,7 @@ function articleMetadata(w,parent){
   const panel=el('details',null,parent);
   el('summary','官网文章属性',panel);
   const form=el('form',null,panel);
+  const title=el('input',null,el('label','官网标题',form));title.required=true;
   const category=el('input',null,el('label','分类',form));
   const summary=el('textarea',null,el('label','摘要',form));
   const tags=el('textarea',null,el('label','标签（每行一个）',form));
@@ -216,23 +217,23 @@ function articleMetadata(w,parent){
   const url='/api/article-metadata/'+encodeURIComponent(w.id);
   panel.ontoggle=async()=>{
     if(!panel.open || version!==null)return;
-    category.disabled=summary.disabled=tags.disabled=save.disabled=true;
+    title.disabled=category.disabled=summary.disabled=tags.disabled=save.disabled=true;
     try{
       const response=await fetch(url);
       if(!response.ok)throw Error();
       const fields=await response.json();
-      category.value=fields.category;summary.value=fields.summary;tags.value=fields.tags.join('\n');version=fields.version;
-      category.disabled=summary.disabled=tags.disabled=save.disabled=false;hint.textContent='';
+      title.value=fields.title;category.value=fields.category;summary.value=fields.summary;tags.value=fields.tags.join('\n');version=fields.version;
+      title.disabled=category.disabled=summary.disabled=tags.disabled=save.disabled=false;hint.textContent='';
     }catch{hint.textContent='读取失败，请收起后重试。'}
   };
   form.onsubmit=async event=>{
     event.preventDefault();save.disabled=true;
     try{
       const response=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version,category:category.value,summary:summary.value,tags:tags.value.split('\n').map(t=>t.trim()).filter(Boolean)})});
+        body:JSON.stringify({version,title:title.value,category:category.value,summary:summary.value,tags:tags.value.split('\n').map(t=>t.trim()).filter(Boolean)})});
       if(response.status===409){hint.textContent='另一窗口已修改，请复制当前输入后刷新核对。';return;}
       if(!response.ok)throw Error();
-      const fields=await response.json();version=fields.version;hint.textContent='已保存';
+      const fields=await response.json();version=fields.version;await SiteOrder.load();say('官网文章属性已保存。');
     }catch{hint.textContent='保存失败，请重试。';}finally{save.disabled=false;}
   };
 }
@@ -271,7 +272,7 @@ for(const button of document.querySelectorAll('[data-view]')) button.onclick=()=
   refreshSources();render();
 };
 refreshSources();
-function render(){$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,source:'本地官网文章'}))) : works.filter(inView);const found=candidates.filter(w=>(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&(w.title+' '+w.body).toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
+function render(){$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,title:a.sourceTitle??a.title,source:'本地官网文章'}))) : works.filter(inView);const found=candidates.filter(w=>(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&(w.title+' '+w.body).toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
 $('count').textContent=found.length+' 篇作品';$('list').replaceChildren();for(const w of found){const row=el('div',null,$('list'));const b=el('button',null,row);if(view==='site' && SiteOrder.items) SiteOrder.attach(row,w.id,w.title);b.className='item'+(w.id===selected?' active':'');el('small',w.category||w.source,b);el('strong',w.title,b);b.onclick=()=>{selected=w.id;render()};if(view==='site')publicationBadge(w,row,()=>{selected=w.id;render();showPublicationEditor()})}
 const d=$('detail');d.replaceChildren();const w=found.find(x=>x.id===selected);if(!w){el('p','没有找到符合条件的作品。',d);return}el('small',w.source+(w.date?' · '+w.date:' · 发布日期待核'),d);el('h2',w.title,d);
 const association=el('details',null,d);el('summary','作品标识与关联版本',association);
@@ -280,10 +281,11 @@ for(const file of w.materials||[]){if(view==='site' && isPreviewMaterial(file))c
 if(w.wechatBatch)el('p','公众号 · 第 '+w.wechatBatch+' 批 · 第 '+w.wechatPosition+' 篇',association);
 const localVersion=SiteOrder.items?.find(a=>a.id===w.id);
 if(localVersion)el('p','官网本地稿 · '+(localVersion.status==='ready'?'待发布':'草稿'),association);
-const editVersion=el('button','打开官网 Markdown 文稿',association);editVersion.onclick=()=>openSite(w.id);
+if(view==='wechat' || (view==='local' && localVersion)){const editVersion=el('button',localVersion?'在 Finder 中显示官网稿':'创建或打开官网草稿',association);editVersion.onclick=()=>openSite(w.id);}
 if(view==='site')publicationDetails(w,d);
 const files = el('div', null, d);
 files.className = 'actions';
+if(view==='local' && (SiteOrder.items || location.protocol==='file:') && !localVersion){const create=el('button','创建或打开官网草稿',files);create.onclick=()=>openSite(w.id);}
 if(view==='site'){const edit=el('button','在 Finder 中显示文稿',files);edit.onclick=()=>openSite(w.id);previewControls(w,files)}
 for (const file of w.materials || []) {
   if(view==='site' && (isPreviewMaterial(file)||!/官网|博客/.test(file.label))) continue;

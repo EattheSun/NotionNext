@@ -44,7 +44,8 @@ class MetadataTest(unittest.TestCase):
                     def request(method, data=None, key=work):
                         conn = http.client.HTTPConnection('127.0.0.1', httpd.server_port, timeout=5)
                         try:
-                            conn.request(method, '/api/article-metadata/'+key, json.dumps(data) if data else None,
+                            path = '/api/article-metadata/'+key if key else '/api/articles'
+                            conn.request(method, path, json.dumps(data) if data else None,
                                          {'Origin': 'http://127.0.0.1:'+str(httpd.server_port)})
                             response = conn.getresponse()
                             return response.status, json.load(response) if response.status == 200 else None
@@ -62,18 +63,31 @@ class MetadataTest(unittest.TestCase):
                         return records[0]
 
                     try:
-                        self.assertEqual(request('GET'), (200, dict(category='历史分类', summary='历史摘要', tags=['历史'], version=0)))
+                        self.assertEqual(request('GET'), (200, dict(title='示例', category='历史分类', summary='历史摘要', tags=['历史'], version=0)))
                         self.assertEqual(request('GET', key=hidden)[1]['category'], '作品分类')
-                        edit = dict(version=0, category='新分类', summary='新摘要', tags=[' 专题 ', '专题'])
+                        edit = dict(version=0, title='官网专用标题', category='新分类', summary='新摘要', tags=[' 专题 ', '专题'])
                         code, saved = request('PUT', edit)
                         self.assertEqual(code, 200)
                         self.assertEqual(request('GET'), (200, saved))
                         self.assertEqual(request('PUT', edit)[0], 409)
                         self.assertEqual(request('PUT', edit, hidden)[0], 200)
+                        listed = {r['id']:r for r in request('GET', key=None)[1]}
+                        self.assertEqual(listed[work]['title'], '官网专用标题')
+                        self.assertEqual(listed[work]['sourceTitle'], '示例')
+                        new_id = str(uuid4())
+                        with server.database() as db:
+                            db.execute("INSERT INTO articles VALUES(?,'未命名文章','新建正文','draft')", (new_id,))
+                        self.assertEqual(request('PUT', dict(version=0,title='新建稿标题',summary='',tags=[]), new_id)[0], 200)
+                        self.assertEqual(request('GET', key=new_id)[1]['title'], '新建稿标题')
                         published = generate()
                         self.assertEqual((published['summary'], published['tags']), ('新摘要', ['专题']))
+                        self.assertEqual(published['title'], '官网专用标题')
+                        with server.database() as db:
+                            original = db.execute('SELECT title,body FROM articles WHERE id=?', (work,)).fetchone()
+                            self.assertEqual(tuple(original), ('示例', '公开测试正文'))
                         self.assertEqual(published['category'], '新分类')
                         _, saved = request('PUT', dict(version=saved['version'], summary='旧客户端', tags=[]))
+                        self.assertEqual(saved['title'], '官网专用标题')
                         self.assertEqual(saved['category'], '新分类')
                         self.assertEqual(request('PUT', dict(category='', version=saved['version'], summary='', tags=[]))[0], 200)
                         cleared = generate()
