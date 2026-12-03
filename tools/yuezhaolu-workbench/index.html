@@ -205,8 +205,9 @@ function previewControls(w,parent){
 }
 function articleMetadata(w,parent){
   const panel=el('details',null,parent);
-  el('summary','官网摘要与标签',panel);
+  el('summary','官网文章属性',panel);
   const form=el('form',null,panel);
+  const category=el('input',null,el('label','分类',form));
   const summary=el('textarea',null,el('label','摘要',form));
   const tags=el('textarea',null,el('label','标签（每行一个）',form));
   const save=el('button','保存',form), hint=el('p','',form);
@@ -215,20 +216,20 @@ function articleMetadata(w,parent){
   const url='/api/article-metadata/'+encodeURIComponent(w.id);
   panel.ontoggle=async()=>{
     if(!panel.open || version!==null)return;
-    summary.disabled=tags.disabled=save.disabled=true;
+    category.disabled=summary.disabled=tags.disabled=save.disabled=true;
     try{
       const response=await fetch(url);
       if(!response.ok)throw Error();
       const fields=await response.json();
-      summary.value=fields.summary;tags.value=fields.tags.join('\n');version=fields.version;
-      summary.disabled=tags.disabled=save.disabled=false;hint.textContent='';
+      category.value=fields.category;summary.value=fields.summary;tags.value=fields.tags.join('\n');version=fields.version;
+      category.disabled=summary.disabled=tags.disabled=save.disabled=false;hint.textContent='';
     }catch{hint.textContent='读取失败，请收起后重试。'}
   };
   form.onsubmit=async event=>{
     event.preventDefault();save.disabled=true;
     try{
       const response=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version,summary:summary.value,tags:tags.value.split('\n').map(t=>t.trim()).filter(Boolean)})});
+        body:JSON.stringify({version,category:category.value,summary:summary.value,tags:tags.value.split('\n').map(t=>t.trim()).filter(Boolean)})});
       if(response.status===409){hint.textContent='另一窗口已修改，请复制当前输入后刷新核对。';return;}
       if(!response.ok)throw Error();
       const fields=await response.json();version=fields.version;hint.textContent='已保存';

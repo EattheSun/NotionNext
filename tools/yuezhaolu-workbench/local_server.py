@@ -30,6 +30,13 @@ def site_settings(db):
     row = db.execute("SELECT version, values_json FROM site_settings_versions ORDER BY version DESC LIMIT 1").fetchone()
     return {"version": row['version'], "values": {**SITE_DEFAULTS, **json.loads(row['values_json'])}} if row else {"version": 0, "values": SITE_DEFAULTS}
 
+def current_article_metadata(db, article_id):
+    works, baseline, _ = site_release._metadata(ROOT, site_release._candidate(ROOT))
+    work = works.get(article_id, {})
+    inherited = {'category': work.get('category', ''), **baseline.get(work.get('notionId'), {})}
+    return site_release.article_metadata(db, article_id, inherited)
+
+
 def database():
     db = sqlite3.connect(ROOT / "官网文章.sqlite3")
     db.row_factory = sqlite3.Row
@@ -136,9 +143,7 @@ class Handler(BaseHTTPRequestHandler):
             with database() as db:
                 if not db.execute("SELECT 1 FROM articles WHERE id=?", (metadata[1],)).fetchone():
                     return self.send_error(404)
-                works, baseline, _ = site_release._metadata(ROOT, site_release._candidate(ROOT))
-                inherited = baseline.get(works.get(metadata[1], {}).get('notionId'), {})
-                result = site_release.article_metadata(db, metadata[1], inherited)
+                result = current_article_metadata(db, metadata[1])
             return self.output(json.dumps(result, ensure_ascii=False).encode())
         image = re.fullmatch(r'/preview-media/([a-f0-9]{64})',path)
         if image:
@@ -279,6 +284,8 @@ class Handler(BaseHTTPRequestHandler):
                 summary, tags, version = values['summary'], values['tags'], values['version']
                 if not isinstance(summary,str) or not isinstance(tags,list) or type(version) is not int:
                     raise ValueError
+                if 'category' in values and not isinstance(values['category'], str):
+                    raise ValueError
                 if any(not isinstance(t,str) or not t.strip() for t in tags):
                     raise ValueError
                 tags = list(dict.fromkeys(t.strip() for t in tags))
@@ -288,12 +295,13 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute('BEGIN IMMEDIATE')
                 if not db.execute("SELECT 1 FROM articles WHERE id=?", (metadata[1],)).fetchone():
                     return self.send_error(404)
-                current = site_release.article_metadata(db, metadata[1], {})
+                current = current_article_metadata(db, metadata[1])
                 if current['version'] != version:
                     return self.send_error(409)
-                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags) VALUES(?,?,?)",
-                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False)))
-                result = dict(version=row.lastrowid,summary=summary,tags=tags)
+                category = values.get('category', current['category']).strip()
+                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags,category) VALUES(?,?,?,?)",
+                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False),category))
+                result = dict(version=row.lastrowid,summary=summary,tags=tags,category=category)
             return self.output(json.dumps(result,ensure_ascii=False).encode())
         if self.path == '/api/site-navigation':
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:

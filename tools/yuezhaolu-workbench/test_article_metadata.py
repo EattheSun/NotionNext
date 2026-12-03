@@ -13,6 +13,15 @@ import site_release as release
 
 
 class MetadataTest(unittest.TestCase):
+    def test_legacy_metadata_table(self):
+        import sqlite3
+        with sqlite3.connect(':memory:') as db:
+            db.execute('CREATE TABLE article_metadata_versions(version INTEGER PRIMARY KEY,id TEXT,summary TEXT,tags TEXT)')
+            db.execute("INSERT INTO article_metadata_versions VALUES(1,'old','旧版摘要','[]')")
+            release.initialize(db)
+            inherited = release.article_metadata(db, 'old', {'category':'历史分类'})
+            self.assertEqual((inherited['summary'], inherited['category']), ('旧版摘要','历史分类'))
+
     def test_http_to_release(self):
         source = server.ROOT
         candidate = release._candidate(source)
@@ -20,10 +29,10 @@ class MetadataTest(unittest.TestCase):
             root = Path(directory).resolve()
             work, hidden, legacy = (str(uuid4()) for _ in range(3))
             works = [dict(id=key, title='示例', body='公开测试正文', source='原博客数据库本地导出',
-                          notionId=remote) for key, remote in ((work, legacy), (hidden, str(uuid4())))]
+                          notionId=remote, category='作品分类') for key, remote in ((work, legacy), (hidden, str(uuid4())))]
             (root / 'data.js').write_text('items='+json.dumps(works))
             (root / '隔离发布包.cjs').symlink_to(source / '隔离发布包.cjs')
-            metadata = ({w['id']: w for w in works}, {legacy: dict(summary='历史摘要', tags=['历史'],
+            metadata = ({w['id']: w for w in works}, {legacy: dict(category='历史分类', summary='历史摘要', tags=['历史'],
                         publishDate='2020-01-01', href='/test/read')}, {})
             with patch.object(server, 'ROOT', root), patch.object(release, '_metadata', return_value=metadata):
                 server.initialize()
@@ -53,8 +62,9 @@ class MetadataTest(unittest.TestCase):
                         return records[0]
 
                     try:
-                        self.assertEqual(request('GET'), (200, dict(summary='历史摘要', tags=['历史'], version=0)))
-                        edit = dict(version=0, summary='新摘要', tags=[' 专题 ', '专题'])
+                        self.assertEqual(request('GET'), (200, dict(category='历史分类', summary='历史摘要', tags=['历史'], version=0)))
+                        self.assertEqual(request('GET', key=hidden)[1]['category'], '作品分类')
+                        edit = dict(version=0, category='新分类', summary='新摘要', tags=[' 专题 ', '专题'])
                         code, saved = request('PUT', edit)
                         self.assertEqual(code, 200)
                         self.assertEqual(request('GET'), (200, saved))
@@ -62,8 +72,12 @@ class MetadataTest(unittest.TestCase):
                         self.assertEqual(request('PUT', edit, hidden)[0], 200)
                         published = generate()
                         self.assertEqual((published['summary'], published['tags']), ('新摘要', ['专题']))
-                        self.assertEqual(request('PUT', dict(version=saved['version'], summary='', tags=[]))[0], 200)
+                        self.assertEqual(published['category'], '新分类')
+                        _, saved = request('PUT', dict(version=saved['version'], summary='旧客户端', tags=[]))
+                        self.assertEqual(saved['category'], '新分类')
+                        self.assertEqual(request('PUT', dict(category='', version=saved['version'], summary='', tags=[]))[0], 200)
                         cleared = generate()
+                        self.assertEqual(cleared['category'], '')
                         self.assertEqual((cleared['summary'], cleared['tags']), ('', []))
                     finally:
                         httpd.shutdown()

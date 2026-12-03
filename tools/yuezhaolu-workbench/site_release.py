@@ -22,7 +22,9 @@ class ReleaseError(ValueError):
 
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS article_metadata_versions(
-        version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL)""")
+        version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL, category TEXT)""")
+    if "category" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
+        db.execute("ALTER TABLE article_metadata_versions ADD COLUMN category TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS metadata_by_article ON article_metadata_versions(id,version)")
 
     db.execute("""
@@ -63,10 +65,11 @@ def _metadata(root, candidate):
 
 
 def article_metadata(db, article_id, inherited):
-    row = db.execute("SELECT version,summary,tags FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
+    row = db.execute("SELECT version,summary,tags,category FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
+    category = inherited.get("category") or ""
     if row:
-        return dict(version=row[0], summary=row[1], tags=json.loads(row[2]))
-    return dict(version=0, summary=inherited.get('summary') or '', tags=inherited.get('tags') or [])
+        return dict(version=row[0], summary=row[1], tags=json.loads(row[2]), category=category if row[3] is None else row[3])
+    return dict(version=0, summary=inherited.get('summary') or '', tags=inherited.get('tags') or [], category=category)
 
 
 def _identity(article, works, baseline, feed_ids):
@@ -167,7 +170,7 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
         for article in selected:
             identity = _identity(article, works, baseline, feed_ids)
             fields = article_metadata(db, article['id'], identity)
-            identity.update(summary=fields['summary'], tags=fields['tags'])
+            identity.update(summary=fields['summary'], tags=fields['tags'], category=fields['category'])
             snapshot = freeze_preview(db, article)
             _copy_frozen_media(db, directory, snapshot)
             revision = db.execute("SELECT saved_at FROM revisions WHERE id=? ORDER BY version DESC LIMIT 1", (article['id'],)).fetchone()
