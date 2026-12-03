@@ -6,6 +6,7 @@ function installPagination(runtime) {
   const stage = (file, source, target) => {
     const filename = path.join(runtime, file)
     const content = changes.get(filename) ?? fs.readFileSync(filename, 'utf8')
+    if (content.includes(target) && (!content.includes(source) || target.includes(source))) return
     if (!content.includes(source)) throw Error('HEO 分页读取位置不匹配：' + file)
     changes.set(filename, content.replace(source, target))
   }
@@ -27,6 +28,13 @@ function installPagination(runtime) {
     ].join('\n'))
     // 首次访问动态页时等待页码验证，免得返回空白的 200 响应。
     if (!route.startsWith('search/')) stage('pages/' + route, 'fallback: true', "fallback: 'blocking'")
+  }
+  for (const route of ['index.js', 'page/[page].js']) {
+    const file = 'pages/category/[category]/' + route
+    stage(file, 'post.category.includes(category)', 'post.category === category')
+    if (route.startsWith('page/')) {
+      stage(file, 'post.category.includes(category.name)', 'post.category === category.name')
+    }
   }
   for (const [filename, content] of changes) fs.writeFileSync(filename, content)
 }
