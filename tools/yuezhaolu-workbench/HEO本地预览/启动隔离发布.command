@@ -9,7 +9,6 @@ runtime=$(mktemp -d /private/tmp/yuezhaolu-isolated.XXXXXX)
 rsync -a --exclude=.next --exclude=.git --exclude=node_modules --exclude='.env*' --exclude=/public/media --exclude=/public/rss --exclude=/public/llms.txt "$candidate/" "$runtime/"
 ln -s "$candidate/node_modules" "$runtime/node_modules"
 node "$here/发布包适配.cjs" "$bundle" "$runtime"
-cp "$here/黑金排版.css" "$runtime/styles/workbench-article.css"
 app="$runtime/pages/_app.js"
 [[ -f "$app" ]] || { print -u2 '找不到候选的全局样式入口'; exit 1; }
 printf "\nimport '../styles/workbench-article.css'\n" >> "$app"
