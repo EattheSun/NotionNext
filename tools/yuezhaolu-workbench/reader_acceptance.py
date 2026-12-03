@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""使用既有 HEO 验收清单检查本机或正式官网，逐项输出只读回执。"""
+"""使用既有 HEO 验收清单检查本机、备用站或正式官网，逐项输出只读回执。"""
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -24,6 +24,18 @@ def _origin(url):
     if parts.username or parts.password or not parts.hostname:
         raise ValueError('验收地址不允许携带账号或密码')
     return parts.scheme.lower(), parts.hostname.lower(), parts.port or (443 if parts.scheme == 'https' else 80)
+
+
+def standby_origin(host):
+    host = host.lower()
+    labels = host.split('.')
+    if (len(host) > 253 or len(labels) < 2 or labels[-1].isdigit()
+            or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
+                   for label in labels)):
+        raise ValueError('备用入口请填写完整域名，例如 standby.example.org')
+    if host in ('yuezhaolu.com', 'www.yuezhaolu.com'):
+        raise ValueError('此域名是现有正式入口，请提供独立备用域名')
+    return 'https://' + host
 
 
 def route_url(origin, route):
@@ -223,15 +235,16 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--port', type=int, default=3398, help='本机回环端口，默认 3398')
     mode.add_argument('--production', action='store_true', help='只读验收 https://yuezhaolu.com，最多并行两个请求')
+    mode.add_argument('--standby-host', type=standby_origin, metavar='域名', help='匿名验收独立 HTTPS 备用域名')
     parser.add_argument('--output', type=Path, required=True, help='新回执文件路径')
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('端口须在 1 至 65535')
-    origin = PRODUCTION if args.production else f'http://127.0.0.1:{args.port}'
+    origin = PRODUCTION if args.production else (args.standby_host or f'http://127.0.0.1:{args.port}')
     try:
         expected = checklist(args.checklist)
         with args.output.open('x', encoding='utf-8') as receipt:
-            report = audit(expected, fetcher(origin), workers=2 if args.production else 4)
+            report = audit(expected, fetcher(origin), workers=2 if args.production or args.standby_host else 4)
             report['origin'] = origin
             json.dump(report, receipt, ensure_ascii=False, indent=2)
             receipt.write('\n')

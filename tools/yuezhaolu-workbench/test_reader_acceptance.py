@@ -5,10 +5,17 @@ import unittest
 
 from urllib.request import Request
 
-from reader_acceptance import SameOriginRedirect, audit, checklist, route_url
+from reader_acceptance import SameOriginRedirect, audit, checklist, route_url, standby_origin
 
 
 class ReaderAcceptanceTest(unittest.TestCase):
+    def test_standby_host(self):
+        self.assertEqual(standby_origin('Backup.Example.Org'), 'https://backup.example.org')
+        for value in ('yuezhaolu.com', 'WWW.yuezhaolu.com', 'a@b.example', 'backup.example/a',
+                      'http://backup.example', 'backup.example:8080', 'backup.example?q=x', '127.0.0.1'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                standby_origin(value)
+
     def test_same_origin_only(self):
         base='https://yuezhaolu.com'
         self.assertEqual(route_url(base,'/分类?q=文章'), 'https://yuezhaolu.com/%E5%88%86%E7%B1%BB?q=%E6%96%87%E7%AB%A0')
