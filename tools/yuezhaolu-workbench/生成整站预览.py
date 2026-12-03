@@ -15,7 +15,7 @@ def build(output):
         source.backup(snapshot)
         snapshot.row_factory = sqlite3.Row
         editable_document.synchronize(snapshot, ROOT)
-        receipt = generate(snapshot, ROOT, site_settings(snapshot), publication_fields, freeze_preview, output=output)
+        receipt = generate(snapshot, ROOT, site_settings(snapshot), publication_fields, freeze_preview, output=output, allow_empty_preview=True)
         return output / receipt['releaseId']
 
 

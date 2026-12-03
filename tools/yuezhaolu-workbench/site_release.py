@@ -115,7 +115,7 @@ def _copy_frozen_media(db, directory, snapshot):
             target.write_bytes(asset['data'])
 
 
-def generate(db, root, settings, get_publication, freeze_preview, *, candidate=None, output=None, node=None):
+def generate(db, root, settings, get_publication, freeze_preview, *, candidate=None, output=None, node=None, allow_empty_preview=False):
     """调用方持有写事务，保证排序、设置、状态及稿件来自同一读取时点。"""
     candidate = candidate or _candidate(root)
     output = output or (root.parent / "月昭录官网隔离发布")
@@ -134,7 +134,7 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
     """).fetchall()
     selected = [article for article in articles if get_publication(db, article)['publicationStatus'] == 'live']
     previous = latest_receipt(db)
-    if not selected and not previous:
+    if not selected and not previous and not allow_empty_preview:
         raise ReleaseError("还没有设为上线的文章。请先选定首批文章，再生成隔离版。")
     works, baseline, feed_ids = _metadata(root, candidate)
     site = settings['values']
