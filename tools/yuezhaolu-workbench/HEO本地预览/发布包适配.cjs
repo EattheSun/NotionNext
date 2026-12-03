@@ -6,6 +6,7 @@ const { navigationComponentChanges } = require('./导航组件适配.cjs')
 const { installHeroSettings } = require('./推荐设置适配.cjs')
 const { installPagination } = require('./列表分页适配.cjs')
 const { installRegistrationFooter } = require('./备案页脚适配.cjs')
+const { renderMachineIndex } = require('./机器读取入口.cjs')
 
 function readVerifiedFile(bundle, relative, expected) {
   const bytes = fs.readFileSync(path.join(bundle, relative))
@@ -22,6 +23,11 @@ function installPublication(bundle, runtime) {
   }
   const stylePath = 'styles/workbench-article.css'
   const style = readVerifiedFile(bundle, stylePath, manifest.themeSha256)
+  const machinePath = 'public/llms.txt'
+  // 旧包用自身路由清单恢复机器入口，不读取候选自带的固定文章链接。
+  const machineIndex = manifest.machineIndexSha256 === undefined
+    ? renderMachineIndex(manifest.site, JSON.parse(fs.readFileSync(path.join(bundle, 'lib/db/confirmed.json'), 'utf8')), manifest.entries)
+    : readVerifiedFile(bundle, machinePath, manifest.machineIndexSha256)
   const apiPath = path.join(runtime, 'lib/db/SiteDataApi.js')
   const api = fs.readFileSync(apiPath, 'utf8')
   const entry = 'export async function fetchGlobalAllData()'
@@ -67,6 +73,7 @@ export async function fetchGlobalAllData(...args) {
     fs.mkdirSync(path.dirname(path.join(runtime, relative)), { recursive: true })
     fs.copyFileSync(path.join(bundle, relative), path.join(runtime, relative))
   }
+  fs.writeFileSync(path.join(runtime, machinePath), machineIndex)
   if (fs.existsSync(path.join(runtime, 'public/media'))) throw Error('运行目录含旧版正文媒体')
   for (const asset of manifest.media) {
     if (!/^\/media\/[a-f0-9]{64}\.(png|jpe?g|webp|gif)$/.test(asset.name)) throw Error('公开媒体路径无效')

@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { renderArticle } = require('./HEO本地预览/article-layout.js')
+const { renderMachineIndex } = require('./HEO本地预览/机器读取入口.cjs')
 const { pathToFileURL } = require('node:url')
 
 const scope = 'isolated-publication'
@@ -143,11 +144,14 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
   })
   const media = [...usedImages].sort().map(name => ({ name, sha256: digest(assets.get(name)) }))
   const themeSha256 = digest(articleCss)
-  const releaseId = digest(JSON.stringify({schemaVersion: 1, site, records, entries, media, themeSha256, rendererVersion: input.rendererVersion}))
+  const machineIndex = renderMachineIndex(site, records, entries)
+  const machineIndexSha256 = digest(machineIndex)
+  const releaseId = digest(JSON.stringify({schemaVersion: 1, site, records, entries, media, themeSha256, machineIndexSha256, rendererVersion: input.rendererVersion}))
   const subscription = feeds(records, site)
-  return { releaseId, manifest: { schemaVersion: 1, scope, releaseId, site, entries, media, themeSha256 }, files: new Map([
+  return { releaseId, manifest: { schemaVersion: 1, scope, releaseId, site, entries, media, themeSha256, machineIndexSha256 }, files: new Map([
     ['lib/db/confirmed.json', JSON.stringify(records, null, 2)],
     ['styles/workbench-article.css', articleCss],
+    ['public/llms.txt', machineIndex],
     ['public/rss/feed.xml', subscription.rss],
     ['public/rss/atom.xml', subscription.atom],
     ['public/rss/feed.json', JSON.stringify(subscription.json, null, 2)],
