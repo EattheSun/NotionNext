@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+from urllib.parse import unquote, urlsplit
 from pathlib import Path
 
 UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
@@ -28,6 +29,21 @@ def synchronize(db, root):
         db.execute('INSERT INTO revisions(id,title,body,status) VALUES(?,?,?,?)',tuple(row))
         db.execute("UPDATE articles SET body=?,status='draft' WHERE id=?", (body,row['id']))
 
+def initial_body(root, source, title):
+    if source.get('body'):
+        return source['body']
+    archives = [item['path'] for item in source.get('materials', [])
+                if item.get('label') == '公众号归档原文']
+    if len(archives) == 1:
+        reference = urlsplit(archives[0])
+        archive = (root / unquote(reference.path)).resolve()
+        library = (root.parents[1] / '02-资料库' / '20-整理版资料').resolve()
+        if (not reference.scheme and not reference.netloc and archive.is_relative_to(library)
+                and archive.suffix.lower() == '.md' and archive.is_file()):
+            return archive.read_text(encoding='utf-8')
+    return '# ' + title + '\n'
+
+
 def prepare(db, root, article_id):
     file = path(root, article_id)
     row = db.execute('SELECT title,body FROM articles WHERE id=?',(article_id,)).fetchone()
@@ -35,7 +51,7 @@ def prepare(db, root, article_id):
         works = json.loads((root/'data.js').read_text().split('=',1)[1].strip().rstrip(';'))
         source = next((w for w in works if w['id']==article_id),{})
         title = source.get('title') or '未命名文章'
-        body = source.get('body') or '# '+title+'\n'
+        body = initial_body(root, source, title)
         db.execute("INSERT INTO articles(id,title,body,status) VALUES(?,?,?,'draft')",(article_id,title,body))
     else:
         body = row['body']
