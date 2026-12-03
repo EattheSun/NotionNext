@@ -36,8 +36,26 @@ async function openSite(id=crypto.randomUUID()){
   finally{openingDocument=false;}
 }
 $('manageSite').onclick=()=>openSite();
+let receiptRequest=0;
+function receiptLabel(receipt){
+  if(!/^[a-f0-9]{64}$/.test(receipt?.releaseId)||!Number.isInteger(receipt.articleCount)||receipt.articleCount<0)throw Error('回执不完整，请重新核对版本。');
+  return '本机验收版 '+receipt.releaseId.slice(0,12)+' · '+receipt.articleCount+' 篇';
+}
+async function loadReleaseReceipt(){
+  if(location.protocol==='file:'||$('buildSiteRelease').disabled)return;
+  const request=++receiptRequest;
+  try{
+    const response=await fetch('/api/site-release',{cache:'no-store'});
+    if(!response.ok)throw Error();
+    const receipt=await response.json();
+    if(request===receiptRequest)$('releaseResult').textContent=receipt?receiptLabel(receipt):'';
+  }catch{
+    if(request===receiptRequest)$('releaseResult').textContent='上次生成记录暂时无法读取。';
+  }
+}
 $('buildSiteRelease').onclick=async event=>{
   if(location.protocol==='file:'){location.href='http://127.0.0.1:18763/';return;}
+  ++receiptRequest;
   const button=event.currentTarget;
   const result=$('releaseResult');
   button.disabled=true;
@@ -48,8 +66,7 @@ $('buildSiteRelease').onclick=async event=>{
     });
     const receipt=await response.json();
     if(!response.ok)throw Error(receipt.error||'生成失败，请重试。');
-    if(typeof receipt.releaseId!=='string'||!Number.isInteger(receipt.articleCount))throw Error('回执不完整，请重新核对版本。');
-    result.textContent='本机验收版 '+receipt.releaseId.slice(0,12)+' · '+receipt.articleCount+' 篇';
+    result.textContent=receiptLabel(receipt);
   }catch(error){result.textContent=error instanceof TypeError?'无法连接本机工作台，请检查本地服务后重试。':error instanceof SyntaxError?'本机服务未返回版本回执，请检查服务版本。':error.message;}
   finally{button.disabled=false;}
 };
@@ -199,7 +216,7 @@ function refreshSources(){
   for(const source of new Set(works.filter(inView).map(w=>w.source))) select.add(new Option(source,source));
 }
 for(const button of document.querySelectorAll('[data-view]')) button.onclick=()=>{
-  view=button.dataset.view;if(view!=='wechat' && location.protocol!=='file:') SiteOrder.load();
+  view=button.dataset.view;if(view==='site')loadReleaseReceipt();if(view!=='wechat' && location.protocol!=='file:') SiteOrder.load();
   for(const other of document.querySelectorAll('[data-view]')) other.setAttribute('aria-pressed',String(other===button));
   refreshSources();render();
 };
