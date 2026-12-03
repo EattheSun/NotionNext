@@ -79,6 +79,14 @@ class NotionReconcileTest(unittest.TestCase):
             [row] = local_records(database,[record()],drafts)
             self.assertEqual((row['body'], row['publicationStatus'], row['position']), ('现有文稿','hidden',4))
             self.assertEqual(database.read_bytes(),before)
+            with sqlite3.connect(database) as db:
+                db.execute('CREATE TABLE article_metadata_versions(id TEXT, version INTEGER, website_title TEXT)')
+                db.executemany('INSERT INTO article_metadata_versions VALUES(?,?,?)',
+                               [(A, 2, '新版官网标题'), (A, 1, '初版官网标题')])
+            before = database.read_bytes()
+            [renamed] = local_records(database,[record()],drafts)
+            self.assertEqual(renamed['title'], '新版官网标题')
+            self.assertEqual(database.read_bytes(),before)
 
     def test_partial_baseline_cannot_authorize_source_change(self):
         for baseline in (

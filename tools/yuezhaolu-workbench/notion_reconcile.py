@@ -190,8 +190,13 @@ def local_records(database, identities, drafts):
     _, by_work, _ = _index(identities)
     with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as connection:
         connection.row_factory = sqlite3.Row
-        rows = connection.execute("""
-            SELECT a.id, a.title, a.body, h.historicalUrl, o.position,
+        columns = {r[1] for r in connection.execute("PRAGMA table_info(article_metadata_versions)")}
+        effective_title = "a.title"
+        if "website_title" in columns:
+            effective_title = """COALESCE((SELECT m.website_title FROM article_metadata_versions m
+                WHERE m.id=a.id ORDER BY m.version DESC LIMIT 1), a.title)"""
+        rows = connection.execute(f"""
+            SELECT a.id, {effective_title} AS title, a.body, h.historicalUrl, o.position,
                    e.status AS publication_status, e.rule_version
             FROM articles a
             LEFT JOIN historical_routes h ON h.id=a.id
