@@ -145,6 +145,7 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
                      heroRecommendTag=site.get('HEO_HERO_RECOMMEND_POST_TAG', '推荐'),
                      heroRecommendSortByUpdated=site.get('HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME', 'false') == 'true',
                      postsPerPage=int(site.get('POSTS_PER_PAGE', '12')),
+                     beiAn=site.get('BEI_AN'), beiAnLink=site.get('BEI_AN_LINK'), beiAnGongAn=site.get('BEI_AN_GONGAN'),
                      navigationItems=site_navigation.read(db)['items']),
         'items': [],
     }

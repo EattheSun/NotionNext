@@ -7,8 +7,9 @@ export async function fetchGlobalAllData(...args) {
     if (!response.ok) return props
     const { values, navigation } = await response.json()
     const { TITLE, DESCRIPTION, AUTHOR, HEO_POST_LIST_COVER,
-      HEO_HERO_RECOMMEND_POST_TAG, HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME, POSTS_PER_PAGE } = values
+      HEO_HERO_RECOMMEND_POST_TAG, HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME, POSTS_PER_PAGE, BEI_AN, BEI_AN_LINK, BEI_AN_GONGAN } = values
     const hasNavigation = Array.isArray(navigation)
+    const registration = Object.fromEntries(Object.entries({ BEI_AN, BEI_AN_LINK, BEI_AN_GONGAN }).filter(([, value]) => typeof value === 'string'))
     // 保留字符串 false，让 HEO siteConfig 越过旧版假值回退判断。
     const cover = ['true', 'false'].includes(HEO_POST_LIST_COVER) ? { HEO_POST_LIST_COVER } : {}
     const recommendation = {
@@ -19,7 +20,7 @@ export async function fetchGlobalAllData(...args) {
       ...props,
       siteInfo: { ...props.siteInfo, title: TITLE, description: DESCRIPTION },
       ...(hasNavigation ? { customMenu: navigation } : {}),
-      NOTION_CONFIG: { ...props.NOTION_CONFIG, TITLE, DESCRIPTION, AUTHOR, ...cover, ...recommendation, POSTS_PER_PAGE: Number(POSTS_PER_PAGE ?? 12), ...(hasNavigation ? { CUSTOM_MENU: true } : {}) }
+      NOTION_CONFIG: { ...props.NOTION_CONFIG, TITLE, DESCRIPTION, AUTHOR, ...cover, ...recommendation, ...registration, POSTS_PER_PAGE: Number(POSTS_PER_PAGE ?? 12), ...(hasNavigation ? { CUSTOM_MENU: true } : {}) }
     }
   } catch {
     return props

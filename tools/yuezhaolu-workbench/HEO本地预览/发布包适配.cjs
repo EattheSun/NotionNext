@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto')
 const { navigationComponentChanges } = require('./导航组件适配.cjs')
 const { installHeroSettings } = require('./推荐设置适配.cjs')
 const { installPagination } = require('./列表分页适配.cjs')
+const { installRegistrationFooter } = require('./备案页脚适配.cjs')
 
 function readVerifiedFile(bundle, relative, expected) {
   const bytes = fs.readFileSync(path.join(bundle, relative))
@@ -31,7 +32,8 @@ function installPublication(bundle, runtime) {
   const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true),
     HEO_HERO_RECOMMEND_POST_TAG: site.heroRecommendTag ?? '推荐',
     HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false),
-    POSTS_PER_PAGE: site.postsPerPage ?? 12 }
+    POSTS_PER_PAGE: site.postsPerPage ?? 12, BEI_AN: site.beiAn ?? undefined,
+    BEI_AN_LINK: site.beiAnLink ?? undefined, BEI_AN_GONGAN: site.beiAnGongAn ?? undefined }
   const info = { title: site.title, description: site.description, link: site.origin }
   const navigation = site.navigation
   if (navigation !== undefined && !Array.isArray(navigation)) throw Error('发布包菜单格式无效')
@@ -56,6 +58,7 @@ export async function fetchGlobalAllData(...args) {
   fs.writeFileSync(apiPath, adapted + wrapper)
   installHeroSettings(runtime)
   installPagination(runtime)
+  installRegistrationFooter(runtime)
   for (const [filename, content] of menuFiles) fs.writeFileSync(filename, content)
   for (const relative of ['lib/db/confirmed.json','public/rss/feed.xml','public/rss/atom.xml','public/rss/feed.json']) {
     fs.mkdirSync(path.dirname(path.join(runtime, relative)), { recursive: true })

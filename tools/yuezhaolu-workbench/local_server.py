@@ -20,9 +20,11 @@ sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
 from article_statement import statement_html, strip_statement
 
 SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true",
-                 "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false", "POSTS_PER_PAGE": "12"}
+                 "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false", "POSTS_PER_PAGE": "12",
+                 "BEI_AN": "粤ICP备2026195796号-2", "BEI_AN_LINK": "https://beian.miit.gov.cn/", "BEI_AN_GONGAN": ""}
 SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5,
-               "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5, "POSTS_PER_PAGE": 16}
+               "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5, "POSTS_PER_PAGE": 16,
+               "BEI_AN": 120, "BEI_AN_LINK": 2048, "BEI_AN_GONGAN": 120}
 
 def site_settings(db):
     row = db.execute("SELECT version, values_json FROM site_settings_versions ORDER BY version DESC LIMIT 1").fetchone()
@@ -280,11 +282,21 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
                 clean = {key: value.strip() for key, value in values.items()}
                 for key, value in clean.items():
-                    if not value and key != "HEO_HERO_RECOMMEND_POST_TAG":
+                    if not value and key not in ("HEO_HERO_RECOMMEND_POST_TAG", "BEI_AN", "BEI_AN_LINK", "BEI_AN_GONGAN"):
                         raise ValueError
                     if key in ("HEO_POST_LIST_COVER", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME") and value not in ("true", "false"):
                         raise ValueError
                     if key == "POSTS_PER_PAGE" and (not re.fullmatch(r"[1-9][0-9]*", value) or int(value) > 9007199254740991):
+                        raise ValueError
+                    if key == "BEI_AN_LINK" and value:
+                        link = urlsplit(value)
+                        if (link.scheme not in ("http", "https") or not link.hostname or link.username is not None
+                                or link.password is not None or re.search(r"[\s\x00-\x1f\x7f\\]", value)):
+                            raise ValueError
+                        # 读取端口以拒绝无法解析的地址。
+                        if link.port is not None and link.port == 0:
+                            raise ValueError
+                    if key == "BEI_AN_GONGAN" and value and not re.search(r"[0-9]+号?$", value):
                         raise ValueError
             except (TypeError, AttributeError, KeyError, ValueError):
                 return self.send_error(400)

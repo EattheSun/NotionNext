@@ -15,6 +15,7 @@ sed 's/^export async function fetchGlobalAllData(/async function fetchCandidateS
 cat "$here/站点配置.js" >> "$site_api"
 /Users/yuezhao/.local/bin/node "$here/推荐设置适配.cjs" "$run"
 /Users/yuezhao/.local/bin/node "$here/列表分页适配.cjs" "$run"
+/Users/yuezhao/.local/bin/node "$here/备案页脚适配.cjs" "$run"
 /Users/yuezhao/.local/bin/node "$here/导航组件适配.cjs" "$run"
 cd "$run"
 export NEXT_PUBLIC_FONT_AWESOME_PATH=/css/all.min.css
