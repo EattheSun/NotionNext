@@ -1,0 +1,283 @@
+"""月昭录官网本地编辑服务。"""
+import json
+import re
+import sqlite3
+import sys
+import hashlib
+from html import escape
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit, unquote, urljoin
+from functools import lru_cache
+import mimetypes
+import editable_document
+
+ROOT = Path(__file__).resolve().parent
+PORT = 18763
+sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
+from article_statement import statement_html, strip_statement
+
+SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭"}
+SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80}
+
+def site_settings(db):
+    row = db.execute("SELECT version, values_json FROM site_settings_versions ORDER BY version DESC LIMIT 1").fetchone()
+    return {"version": row['version'], "values": json.loads(row['values_json'])} if row else {"version": 0, "values": SITE_DEFAULTS}
+
+def database():
+    db = sqlite3.connect(ROOT / "官网文章.sqlite3")
+    db.row_factory = sqlite3.Row
+    return db
+
+def initialize():
+    with database() as db:
+        db.execute("CREATE TABLE IF NOT EXISTS site_settings_versions(version INTEGER PRIMARY KEY, values_json TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS articles(id TEXT PRIMARY KEY,title TEXT,body TEXT,status TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS revisions(version INTEGER PRIMARY KEY,id TEXT,title TEXT,body TEXT,status TEXT,saved_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        db.execute("CREATE TABLE IF NOT EXISTS historical_routes(id TEXT PRIMARY KEY,historicalUrl TEXT,routeEvidence TEXT,checkedStatus TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS article_order(id TEXT PRIMARY KEY,position INTEGER NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS preview_versions(id TEXT, version TEXT, manifest TEXT NOT NULL, PRIMARY KEY(id,version))")
+        db.execute("CREATE TABLE IF NOT EXISTS preview_media(digest TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS local_previews(id TEXT PRIMARY KEY, manifest TEXT NOT NULL)")
+        db.execute("""CREATE TABLE IF NOT EXISTS publication_events(
+            sequence INTEGER PRIMARY KEY, id TEXT NOT NULL, status TEXT NOT NULL,
+            evidence TEXT NOT NULL, checked TEXT DEFAULT CURRENT_TIMESTAMP, digest TEXT NOT NULL)""")
+        db.execute("CREATE INDEX IF NOT EXISTS publication_by_article ON publication_events(id,sequence)")
+        if "rule_version" not in {r[1] for r in db.execute("PRAGMA table_info(publication_events)")}:
+            db.execute("ALTER TABLE publication_events ADD COLUMN rule_version INTEGER DEFAULT 1")
+        rows = json.loads((ROOT / 'data.js').read_text().split('=', 1)[1].strip().rstrip(';'))
+        for row in rows:
+            if row['source'] in ('正式站 RSS 全文', '原博客数据库本地导出'):
+                db.execute("INSERT OR IGNORE INTO articles VALUES(?,?,?,?)", (row['id'],row['title'],row['body'],'draft'))
+                source_id = row.get('notionId','')
+                if re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',source_id):
+                    url = 'https://yuezhaolu.com/article/' + source_id
+                    evidence = 'RSS 原始地址' if row.get('url') == url else '历史文章 ID 与官网路由规则'
+                    db.execute("INSERT OR IGNORE INTO historical_routes VALUES(?,?,?,?)",(row['id'],url,evidence,'2026-12-01 快照记录：404'))
+
+
+@lru_cache(maxsize=1)
+def material_routes():
+    """只公开工作台明确登记、位于项目资料区的本地文件。"""
+    works = json.loads((ROOT / 'data.js').read_text().split('=', 1)[1].strip().rstrip(';'))
+    routes = {}
+    for work in works:
+        for material in work.get('materials', []):
+            reference = material['path']
+            parts = urlsplit(reference)
+            if parts.scheme or parts.netloc or not parts.path.startswith('../'):
+                continue
+            target = (ROOT / unquote(parts.path)).resolve()
+            if not target.is_relative_to(ROOT.parents[2]) or not target.is_file():
+                continue
+            route = unquote(urlsplit(urljoin('http://localhost/index.html', reference)).path)
+            if route in routes and routes[route] != target:
+                raise ValueError('资料链接路径冲突：' + route)
+            routes[route] = target
+    return routes
+
+def article_digest(article):
+    return hashlib.sha256(json.dumps([article['title'],article['body']],ensure_ascii=False).encode()).hexdigest()
+
+def publication_fields(db, article):
+    event = db.execute("SELECT * FROM publication_events WHERE id=? ORDER BY sequence DESC LIMIT 1",(article['id'],)).fetchone()
+    status = event['status'] if event else ('unverified' if article['historicalUrl'] else 'draft')
+    if event and event['rule_version'] == 1 and status in ('offline','hidden','live'):
+        status = 'unverified'
+    return dict(publicationStatus=status,publicationEvidence=event['evidence'] if event else '',
+                publicationCheckedAt=event['checked'] if event else '',
+                publicationManual=bool(event and event['rule_version'] == 3),
+                unpublishedChanges=bool(status=='live' and article_digest(article)!=event['digest']))
+
+class Handler(BaseHTTPRequestHandler):
+    def output(self, data, mime='application/json', code=200):
+        self.send_response(code)
+        self.send_header('Content-Type', mime)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def allowed(self):
+        return self.headers.get('Host') in (f'127.0.0.1:{PORT}',f'localhost:{PORT}')
+
+    def do_GET(self):
+        if not self.allowed(): return self.send_error(403)
+        path = unquote(urlsplit(self.path).path)
+        image = re.fullmatch(r'/preview-media/([a-f0-9]{64})',path)
+        if image:
+            with database() as db:
+                asset = db.execute("SELECT mime,data FROM preview_media WHERE digest=?",(image[1],)).fetchone()
+            if not asset: return self.send_error(404)
+            return self.output(asset['data'],asset['mime'])
+        preview = re.fullmatch('/preview/('+editable_document.UUID+')/(?:v/([a-f0-9]{64})/)?((?:manifest|layout)[.]json)?',path)
+        if preview:
+            with database() as db:
+                if preview[2]:
+                    row = db.execute("SELECT manifest FROM preview_versions WHERE id=? AND version=?",(preview[1],preview[2])).fetchone()
+                else: row = db.execute("SELECT manifest FROM local_previews WHERE id=?",(preview[1],)).fetchone()
+            if not row: return self.send_error(404)
+            if preview[3] == 'manifest.json': return self.output(row['manifest'].encode())
+            if preview[3] == 'layout.json':
+                manifest = json.loads(row['manifest'])
+                for item in manifest['articles']:
+                    item['body'] = strip_statement(item['body'])
+                manifest['statementHtml'] = statement_html("moon", inline=False)
+                return self.output(json.dumps(manifest, ensure_ascii=False).encode())
+            article = json.loads(row['manifest'])['articles'][0]
+            title,body = escape(article['title']),escape(article['body'])
+            page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'"><title>{title}</title><link rel="stylesheet" href="/HEO本地预览/黑金排版.css"><main class="yuezhao-article"><small>本机文稿快照</small><h1>{title}</h1><article></article></main><script src="/assets/marked/marked.umd.js"></script><script src="/HEO本地预览/article-layout.js"></script><script src="/snapshot.js"></script></html>"""
+            return self.output(page.encode(),'text/html; charset=utf-8')
+        if path == '/api/site-settings':
+            with database() as db:
+                return self.output(json.dumps(site_settings(db), ensure_ascii=False).encode())
+        if path == '/api/articles':
+            with database() as db:
+                editable_document.synchronize(db, ROOT)
+                rows = [dict(row) for row in db.execute("""
+                    SELECT articles.*, historicalUrl, routeEvidence, checkedStatus,
+                           local_previews.manifest AS previewManifest
+                    FROM articles
+                    LEFT JOIN historical_routes USING(id)
+                    LEFT JOIN article_order USING(id)
+                    LEFT JOIN local_previews USING(id)
+                    ORDER BY position IS NULL, position, articles.rowid
+                """)]
+                for row in rows:
+                    manifest = row.pop('previewManifest')
+                    if manifest:
+                        preview_data = json.loads(manifest)
+                        preview_article = preview_data['articles'][0]
+                        if all(preview_article[key] == row[key] for key in ('title', 'body')):
+                            row['previewVersion'] = preview_data['version']
+                    row.update(publication_fields(db,row))
+            return self.output(json.dumps(rows,ensure_ascii=False).encode())
+        material = material_routes().get(path)
+        if material and material.resolve() == material and material.is_file():
+            mime = mimetypes.guess_type(material)[0] or 'application/octet-stream'
+            if material.suffix.lower() in ('.md','.txt','.html'):
+                mime = 'text/plain; charset=utf-8'
+            return self.output(material.read_bytes(), mime)
+        file = (ROOT / (path.strip('/') or 'index.html')).resolve()
+        if not file.is_relative_to(ROOT) or not file.is_file() or file.suffix.lower() not in ('.html','.js','.md','.png','.jpg','.jpeg','.webp','.pdf','.css'):
+            return self.send_error(404)
+        self.output(file.read_bytes(),mimetypes.guess_type(file)[0] or 'application/octet-stream')
+
+    def do_POST(self):
+        if not self.allowed() or self.headers.get('Origin') != 'http://'+self.headers['Host']:
+            return self.send_error(403)
+        preview = re.fullmatch('/api/preview/('+editable_document.UUID+')',self.path)
+        if preview:
+            with database() as db:
+                editable_document.synchronize(db, ROOT)
+                article = db.execute("SELECT id,title,body FROM articles WHERE id=?",(preview[1],)).fetchone()
+                if not article: return self.send_error(404)
+                files = []
+                for relative in dict.fromkeys(re.findall(r'!\[[^\]]*\]\((assets/articles/[^)]+)\)',article['body'])):
+                    file = (ROOT / relative).resolve()
+                    if not file.is_relative_to(ROOT/'assets'/'articles') or file.suffix.lower() not in {'.png','.jpg','.jpeg','.webp','.gif'} or not file.is_file():
+                        return self.send_error(422,'Preview image unavailable')
+                    content = file.read_bytes()
+                    digest = hashlib.sha256(content).hexdigest()
+                    db.execute('INSERT OR IGNORE INTO preview_media VALUES(?,?,?)',(digest,mimetypes.guess_type(file)[0],content))
+                    files.append(dict(source=relative,url='/preview-media/'+digest,sha256=digest))
+                item = dict(article,attachments=files)
+                version = hashlib.sha256(json.dumps(item,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                manifest = json.dumps(dict(schemaVersion=1,version=version,scope='local-preview',articles=[item]),ensure_ascii=False)
+                db.execute("INSERT OR IGNORE INTO preview_versions VALUES(?,?,?)",(preview[1],version,manifest))
+                db.execute("INSERT OR REPLACE INTO local_previews VALUES(?,?)",(preview[1],manifest))
+            base = '/preview/'+preview[1]+'/v/'+version+'/'
+            return self.output(json.dumps(dict(version=version,previewUrl=base,manifestUrl=base+'manifest.json')).encode())
+        match = re.fullmatch('/api/open-document/('+editable_document.UUID+')',self.path)
+        if not match:
+            return self.send_error(404)
+        try:
+            with database() as db:
+                file = editable_document.prepare(db, ROOT, match[1])
+            editable_document.launch(file)
+            self.output(json.dumps({'id':match[1],'path':str(file)}).encode())
+        except (OSError,ValueError,editable_document.subprocess.SubprocessError):
+            self.send_error(503,'Local editor unavailable')
+
+    def do_PUT(self):
+        if not self.allowed() or self.headers.get('Origin') not in (None,'http://'+self.headers['Host']): return self.send_error(403)
+        if self.path == '/api/site-settings':
+            if self.headers.get('Origin') != 'http://' + self.headers['Host']:
+                return self.send_error(403)
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 8192:
+                    return self.send_error(413)
+                request = json.loads(self.rfile.read(size))
+                values = request['values']
+                if values.keys() != SITE_LIMITS.keys():
+                    raise ValueError
+                if any(not isinstance(value, str) or not 0 < len(value.strip()) <= SITE_LIMITS[key] for key, value in values.items()):
+                    raise ValueError
+                clean = {key: value.strip() for key, value in values.items()}
+            except (TypeError, AttributeError, KeyError, ValueError):
+                return self.send_error(400)
+            with database() as db:
+                db.execute("BEGIN IMMEDIATE")
+                current = site_settings(db)
+                if request.get('version') != current['version']:
+                    return self.send_error(409)
+                if clean != current['values']:
+                    db.execute("INSERT INTO site_settings_versions(values_json) VALUES(?)", (json.dumps(clean, ensure_ascii=False),))
+                result = site_settings(db)
+            return self.output(json.dumps(result, ensure_ascii=False).encode())
+        publication = re.fullmatch(r'/api/publication/([a-zA-Z0-9_-]{1,128})',self.path)
+        if publication:
+            try:
+                size = int(self.headers.get('Content-Length',0))
+                if not 0 < size <= 64000: return self.send_error(413)
+                request = json.loads(self.rfile.read(size))
+                status = request['status']
+                if status not in ('draft','live','hidden','unverified'): raise ValueError
+            except (TypeError,KeyError,ValueError): return self.send_error(400)
+            with database() as db:
+                db.execute("BEGIN IMMEDIATE")
+                editable_document.synchronize(db,ROOT)
+                article = db.execute("SELECT articles.*, historicalUrl FROM articles LEFT JOIN historical_routes USING(id) WHERE articles.id=?",(publication[1],)).fetchone()
+                if not article: return self.send_error(404)
+                db.execute("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,?,?,?,3)",
+                           (publication[1],status,'',article_digest(article)))
+                fields = publication_fields(db,article)
+            return self.output(json.dumps(fields,ensure_ascii=False).encode())
+        if self.path == '/api/order':
+            try:
+                size = int(self.headers.get('Content-Length',0))
+                if not 0 < size <= 1_000_000: return self.send_error(413)
+                request = json.loads(self.rfile.read(size))
+                ids = request['ids']
+                with database() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    current = [r[0] for r in db.execute('SELECT articles.id FROM articles LEFT JOIN article_order USING(id) ORDER BY position IS NULL,position,articles.rowid')]
+                    if 'previous' in request and request['previous'] != current: return self.send_error(409)
+                    known = set(current)
+                    if not isinstance(ids,list) or len(ids)!=len(known) or set(ids)!=known: raise ValueError
+                    db.executemany("INSERT OR REPLACE INTO article_order VALUES(?,?)", ((id_,i) for i,id_ in enumerate(ids)))
+                return self.output(b'{"ok":true}')
+            except (TypeError,KeyError,ValueError): return self.send_error(400)
+        match = re.fullmatch(r'/api/articles/([a-zA-Z0-9_-]{1,128})',self.path)
+        if not match: return self.send_error(404)
+        try:
+            size = int(self.headers.get('Content-Length',0))
+            if not 0 < size <= 8_000_000: return self.send_error(413)
+            data = json.loads(self.rfile.read(size))
+            title,body,status = (data[k] for k in ('title','body','status'))
+            if not isinstance(title,str) or not title.strip() or not isinstance(body,str) or status not in ('ready','draft'): raise ValueError
+        except (ValueError,TypeError,KeyError): return self.send_error(400)
+        if re.fullmatch(editable_document.UUID,match[1]):
+            file = editable_document.path(ROOT,match[1])
+            if file.exists() and file.read_text(encoding='utf-8') != body:
+                return self.send_error(409,'Edit the linked Markdown document')
+        values = (match[1],title,body,status)
+        with database() as db:
+            db.execute('INSERT INTO revisions(id,title,body,status) SELECT id,title,body,status FROM articles WHERE id=?',(match[1],))
+            db.execute('INSERT OR REPLACE INTO articles VALUES(?,?,?,?)',values)
+        self.output(json.dumps(dict(zip(('id','title','body','status'),values))).encode())
+
+if __name__ == '__main__':
+    initialize()
+    HTTPServer(('127.0.0.1',PORT),Handler).serve_forever()

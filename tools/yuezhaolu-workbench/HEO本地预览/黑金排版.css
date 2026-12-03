@@ -1,0 +1,532 @@
+/* 黑金奢华风格 */
+.yuezhao-article {
+    padding: 5px 22px;
+    max-width: 677px;
+    margin: 0 auto;
+    /* 强制宋体/衬线体，移动端显示优雅字体的关键 */
+    font-family: "Songti SC", "SimSun", "STSong", "Georgia", serif;
+    color: #222;
+    background-color: transparent;
+    /* 透明背景，兼容微信深色模式 */
+    word-break: break-word;
+}
+
+/* 正文 - 疏朗的行间距 */
+.yuezhao-article p {
+    margin: 30px 0;
+    line-height: 2.0;
+    text-align: justify;
+    color: #444;
+    font-size: 16px;
+}
+
+/* 一级标题 - 极简留白 */
+.yuezhao-article h1 {
+    margin: 70px 0 50px;
+    text-align: center;
+}
+
+.yuezhao-article h1 .content {
+    font-size: 26px;
+    font-weight: normal;
+    color: #000;
+    display: block;
+    letter-spacing: 3px;
+    border: 0;
+    padding-bottom: 0;
+    text-decoration: none;
+}
+
+.yuezhao-article h1 .prefix,
+.yuezhao-article h1 .suffix {
+    display: none;
+}
+
+/* 二级标题 - 金色边框盒子 */
+.yuezhao-article h2 {
+    margin: 50px 0 30px;
+    text-align: center;
+}
+
+.yuezhao-article h2 .content {
+    display: inline-block;
+    font-size: 19px;
+    font-weight: normal;
+    color: #9E8045;
+    /* 复古金 */
+    border-top: 1px solid #9E8045;
+    border-bottom: 1px solid #9E8045;
+    box-sizing: border-box;
+    min-width: min(128px, 100%);
+    max-width: 100%;
+    padding: 12px 24px;
+    line-height: 1.4;
+    letter-spacing: 1px;
+}
+
+.yuezhao-article h2 .prefix,
+.yuezhao-article h2 .suffix {
+    display: none;
+}
+
+/* 三级标题 - 纯黑大写感 */
+.yuezhao-article h3 {
+    margin: 40px 0 20px;
+    text-align: center;
+}
+
+.yuezhao-article h3 .content {
+    font-size: 17px;
+    font-weight: bold;
+    color: #000;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.yuezhao-article h3 .prefix,
+.yuezhao-article h3 .suffix {
+    display: none;
+}
+
+/* 四级标题 - 金色小标 */
+.yuezhao-article h4 {
+    margin: 30px 0 15px;
+    text-align: center;
+}
+
+.yuezhao-article h4 .content {
+    font-size: 16px;
+    font-weight: normal;
+    color: #9E8045;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 4px;
+}
+
+.yuezhao-article h4 .prefix,
+.yuezhao-article h4 .suffix {
+    display: none;
+}
+
+/* 引用：居中宋体，上下各一道细线，不加底色 */
+.yuezhao-article blockquote {
+  border: none;
+}
+.yuezhao-article .multiquote-1 {
+  margin: 40px 0;
+  padding: 36px 20px;
+  border: none;
+  border-top: 1px solid #E8E8E8;
+  border-bottom: 1px solid #E8E8E8;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+}
+.yuezhao-article .multiquote-1 p {
+  margin: 0;
+  font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.9;
+  color: #2B2B2B;
+  letter-spacing: 0.8px;
+  text-align: center;
+}
+.yuezhao-article .multiquote-2,
+.yuezhao-article .multiquote-3 {
+  margin: 0 0 28px;
+  padding: 8px 16px;
+  border: none;
+  border-left: 1px solid #E8E8E8;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+.yuezhao-article .multiquote-2 p,
+.yuezhao-article .multiquote-3 p {
+  margin: 0;
+  font-size: 13px;
+  color: #A3A3A3;
+  text-align: justify;
+}
+
+/* 列表 - 精致的金点 */
+.yuezhao-article ul {
+    list-style: square;
+    /* 方块比圆点更时尚 */
+    padding-left: 20px;
+    margin: 20px 0;
+    color: #9E8045;
+}
+
+.yuezhao-article ul li {
+    margin-bottom: 10px;
+}
+
+.yuezhao-article li section {
+    color: #444;
+}
+
+/* 有序列表 */
+
+.yuezhao-article ul ul {
+    list-style-type: circle;
+    color: #9E8045;
+    margin-top: 8px;
+}
+
+
+
+
+/* 链接 - 金色细线 */
+.yuezhao-article a {
+    color: #000;
+    border-bottom: 1px solid #9E8045;
+    text-decoration: none;
+    transition: opacity 0.2s;
+}
+
+/* 加粗 - 金色高亮 */
+.yuezhao-article strong {
+    color: #9E8045;
+    font-weight: bold;
+    margin: 0 2px;
+}
+
+/* 斜体 */
+.yuezhao-article em {
+    color: #9E8045;
+    font-style: italic;
+}
+
+/* 加粗斜体 */
+.yuezhao-article em strong {
+    color: #9E8045;
+    font-weight: bold;
+}
+
+/* 高亮 - 淡金背景 */
+.yuezhao-article mark {
+    background: rgba(158, 128, 69, 0.15);
+    color: #9E8045;
+    padding: 2px 6px;
+    border-bottom: 1px solid rgba(158, 128, 69, 0.3);
+}
+
+/* 删除线 */
+.yuezhao-article del {
+    text-decoration: line-through;
+    color: #999;
+    text-decoration-color: #9E8045;
+}
+
+/* 分隔线 - 极简短线 */
+.yuezhao-article hr {
+    box-sizing: border-box;
+    display: block;
+    width: 40px;
+    max-width: 16%;
+    margin: 36px auto;
+    height: 0;
+    border: 0;
+    border-top: 1px solid #9E8045;
+    background: transparent;
+}
+
+/* 图片 - 纯净留白 */
+.yuezhao-article img {
+    display: block;
+    margin: 50px auto;
+    width: 100%;
+    /* 极淡的阴影，几乎看不见，增加一点立体感 */
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.06);
+}
+
+.yuezhao-article figcaption {
+    color: #999;
+    font-size: 12px;
+    margin-top: 15px;
+    text-align: center;
+    font-style: italic;
+    font-family: serif;
+}
+
+/*
+ * 行内代码 - 香槟金吊牌风格 (修复重点)
+ * 极淡的金色背景 + 细边框，精致感拉满
+ */
+.yuezhao-article p code,
+.yuezhao-article li code,
+.yuezhao-article td code,
+.yuezhao-article th code {
+    color: #9E8045;
+    /* 深金色文字 */
+    background: rgba(158, 128, 69, 0.06);
+    /* 6%透明度的金色背景 */
+    border: 1px solid rgba(158, 128, 69, 0.2);
+    /* 20%透明度的金色边框 */
+    padding: 2px 6px;
+    margin: 0 4px;
+    border-radius: 2px;
+    font-size: 14px;
+    font-family: serif;
+    /* 保持衬线体风格 */
+}
+
+/* 代码块 - 极简黑白 */
+/* 代码块 - 注意：不要设置 color，让语法高亮主题控制文字颜色 */
+.yuezhao-article pre code.hljs {
+    display: block;
+    padding: 20px;
+    background: #fcfcfc;
+    /* 接近纯白 */
+    /* color 由 .hljs 语法高亮主题控制 */
+    font-size: 13px;
+    line-height: 1.6;
+    border: 1px solid #eee;
+    font-family: serif;
+    /* 特意使用衬线体显示代码，极具艺术感 */
+    overflow-x: auto;
+    white-space: pre;
+  min-width: max-content;
+}
+
+/* 如果没有语法高亮，设置默认深灰色 */
+.yuezhao-article pre code:not(.hljs) {
+    color: #333;
+    background: #fcfcfc;
+    border: 1px solid #eee;
+}
+
+/* 表格 - 极简线条 */
+.yuezhao-article table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 40px 0;
+    font-size: 14px;
+    border-top: 1px solid #000;
+    border-bottom: 1px solid #000;
+}
+
+.yuezhao-article table tr th {
+    color: #9E8045;
+    font-weight: normal;
+    border-bottom: 1px solid #eee;
+    padding: 12px 10px;
+    text-align: center;
+}
+
+.yuezhao-article table tr td {
+    border-bottom: 1px solid #eee;
+    padding: 12px 10px;
+    color: #555;
+    text-align: center;
+}
+
+/* 脚注 */
+.yuezhao-article .footnote-word,
+.yuezhao-article .footnote-ref {
+    color: #9E8045;
+}
+
+.yuezhao-article .footnotes-sep {
+    border-top: 1px solid #eee;
+    padding-top: 20px;
+    margin-top: 60px;
+    font-size: 12px;
+    color: #ccc;
+    text-align: center;
+}
+
+.yuezhao-article .footnote-num {
+    font-weight: bold;
+    color: #9E8045;
+    margin-right: 4px;
+}
+
+.yuezhao-article .footnote-item p {
+    color: #999;
+    font-size: 12px;
+    margin: 4px 0;
+}
+
+/* 公式 */
+.yuezhao-article .block-equation > svg {
+    max-width: 100% !important;
+}
+
+.yuezhao-article .inline-equation > svg {
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+/* 提示块 - 黑金奢华风格 */
+.yuezhao-article .callout {
+    margin: 40px 0;
+    padding: 20px 30px;
+    background: #fff;
+    border: 1px solid rgba(158, 128, 69, 0.3);
+    border-radius: 2px;
+}
+
+.yuezhao-article .callout-title {
+    font-weight: normal;
+    margin-bottom: 10px;
+    color: #9E8045;
+    font-family: serif;
+    letter-spacing: 1px;
+    font-size: 15px;
+}
+
+.yuezhao-article .callout-icon { margin-right: 8px;
+    margin-right: 6px;
+}
+
+.yuezhao-article .callout-note { border-left: 3px solid #9E8045; }
+.yuezhao-article .callout-tip { border-left: 3px solid #9E8045; }
+.yuezhao-article .callout-important { border-left: 3px solid #9E8045; }
+.yuezhao-article .callout-warning { border-left: 3px solid #D98C45; }
+.yuezhao-article .callout-caution { border-left: 3px solid #B33D25; }
+
+/* Imageflow CSS */
+.yuezhao-article .imageflow-layer1 {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+  /* white-space: normal; */
+  border: 0px none;
+  padding: 0px;
+  overflow: hidden;
+}
+
+.yuezhao-article .imageflow-layer2 {
+  white-space: nowrap;
+  width: 100%;
+  overflow-x: scroll;
+}
+
+.yuezhao-article .imageflow-layer3 {
+  display: inline-block;
+  word-wrap: break-word;
+  white-space: normal;
+  vertical-align: top;
+  width: 80%;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.yuezhao-article .imageflow-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 300px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.yuezhao-article .imageflow-caption {
+  text-align: center;
+  margin-top: 0px;
+  padding-top: 0px;
+  color: #888;
+}
+
+/* 月昭录正文留白参考玄黄本元 V4，保留黑金主题色与标题。 */
+.yuezhao-article p { margin: 0 0 26px; line-height: 1.9; }
+
+/* Markdown 五级标题作为刊头小字。 */
+.yuezhao-article h5 {
+  margin: 0 0 40px;
+  padding-top: 28px;
+  border-top: 1px solid #E8E8E8;
+  font-size: 11px;
+  font-weight: 400;
+  color: #A3A3A3;
+  letter-spacing: 4px;
+}
+.yuezhao-article h5 .content {
+  color: #A3A3A3;
+}
+.yuezhao-article h5 .prefix, .yuezhao-article h5 .suffix { display: none; }
+
+
+/* 留白禅意的有序列表，编号继承原 Markdown 起始值。 */
+.yuezhao-article ol {
+  margin: 0 0 32px;
+  padding-left: 0;
+  border-top: 1px solid #E8E8E8;
+}
+.yuezhao-article ol > li {
+  margin: 0 0 0 30px;
+  padding: 14px 0;
+  border-bottom: 1px solid #E8E8E8;
+  color: #444;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.yuezhao-article ol > li::marker {
+  content: counter(list-item, decimal-leading-zero) "  ";
+  color: #9E8045;
+  font-size: 11px;
+  font-weight: 600;
+}
+.yuezhao-article ol > li > p, .yuezhao-article ol > li > section {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+.yuezhao-article ol > li > ol { margin: 12px 0 0; }
+
+.yuezhao-article .article-outline { padding: 0 16px 30px; }
+.yuezhao-article .article-outline > p {
+  margin: 0 0 20px;
+  color: #757575;
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+.yuezhao-article .outline-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #E8E8E8;
+}
+.yuezhao-article .outline-cell {
+  padding: 16px 10px;
+  border-bottom: 1px solid #E8E8E8;
+  border-right: 1px solid #E8E8E8;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.yuezhao-article .outline-cell:nth-child(3n) { border-right: 0; }
+.yuezhao-article .outline-cell span {
+  display: block;
+  color: #9E8045;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+
+/* 官网使用标准 Markdown 引用标签，WeMD 使用 multiquote 样式。 */
+.yuezhao-article blockquote:not([class]) {
+  margin: 40px 0;
+  padding: 36px 20px;
+  border: 0;
+  border-block: 1px solid #E8E8E8;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+}
+.yuezhao-article blockquote:not([class]) > p {
+  margin: 0;
+  font: 600 17px/1.9 "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  color: #2B2B2B;
+  letter-spacing: .8px;
+  text-align: center;
+}
+.yuezhao-article blockquote:not([class]) > p + p { margin-top: 12px; }
+.yuezhao-article .multiquote-1 strong, .yuezhao-article blockquote:not([class]) strong { color: inherit; }
+.yuezhao-article h2 .content > strong { color: inherit; font-weight: inherit; }
+.yuezhao-article h1 .content > strong { color: inherit; font-weight: inherit; }
+
+.yuezhao-article .article-original-statement { margin: 36px 0 40px; padding-top: 18px; border-top: 1px solid #9E8045; }
+.yuezhao-article .article-original-statement p { margin: 0; font-family: 'Songti SC', 'SimSun', 'STSong', Georgia, serif; font-size: 12px; line-height: 1.9; color: #666; text-align: justify; letter-spacing: .3px; }
+.yuezhao-article .article-original-statement p > span:first-child { color: #9E8045; font-weight: 600; }

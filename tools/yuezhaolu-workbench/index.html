@@ -1,0 +1,240 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>月昭录 · 作品与发布</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#292e27;font:15px/1.6 system-ui,sans-serif}header,main{max-width:1170px;margin:auto;padding:22px 4%}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c6c9bc}b,h1,h2,h3,summary{font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif}header b{font-size:26px;letter-spacing:4px}button,.button,select,input,textarea{font:inherit;color:inherit;border:1px solid #aeb6a7;background:#fffefa;padding:7px 12px;border-radius:5px}button,.button,summary{cursor:pointer}button:hover,.button:hover{background:#e5ebdf}h1{font-size:clamp(38px,6vw,68px);font-weight:500;letter-spacing:-2px;line-height:1.15;margin:30px 0}nav,.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{margin-bottom:24px}nav input{flex:1;min-width:170px}section{display:grid;grid-template-columns:minmax(230px,33%) 1fr;gap:28px}aside{max-height:75vh;overflow:auto}.item{display:block;width:100%;text-align:left;background:none;border:0;border-radius:0;border-top:1px solid #cbd0c4;padding:14px}.item.active{background:#e4ebdd;border-left:3px solid #425c41}.item strong{display:block;font-size:17px}small{color:#53644f}article{min-width:0;background:#fffefa;border:1px solid #d7d9ce;border-radius:8px;padding:clamp(16px,4vw,42px)}h2{font-size:clamp(25px,4vw,38px);line-height:1.35;margin:8px 0 20px}h3{font-size:21px;margin:22px 0 8px}details{border-top:1px solid #d7d9ce;padding:12px 0}summary{font-size:19px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.9 Georgia,"Songti SC",serif}img{max-width:100%;display:block;margin:10px auto}label{display:block}form label{margin:10px 0}form input,form textarea,form select{display:block;width:100%}textarea{min-height:100px}.primary{background:#344f3d;color:white}.primary:hover{background:#253e2d}dialog{width:min(520px,95vw);max-height:90vh;border:1px solid #aeb6a7;border-radius:9px;padding:24px}dialog::backdrop{background:#18251966}a{color:#35583c}#feedback{color:#344f3d} @media(max-width:700px){section{grid-template-columns:1fr;gap:14px}aside{max-height:34vh}header{align-items:flex-start}header .actions{font-size:13px}main{padding:12px}h1{margin:16px 0}article{padding:18px}}
+.sections{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.sections [aria-pressed=true]{background:#354c3c;color:white}[hidden]{display:none!important}.sortRow{display:flex;align-items:center;touch-action:none;user-select:none}.sortRow .item{cursor:grab}.sortGrip{touch-action:none;cursor:grab;min-width:44px;min-height:44px}.sortOver{outline:2px solid #526951;outline-offset:-2px}.publicationBadge{display:inline-block;font-size:.8rem;padding:1px 7px;background:#e6ecdf;border-radius:4px}.publicationBadge{display:inline-flex;align-items:center;gap:5px;margin:5px 5px 2px 0;padding:2px 9px;border-radius:99px;background:#edeef0;color:#414855;font:600 12px/1.65 system-ui}.publicationBadge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.publicationBadge.previous,.publicationBadge.live{color:#176346;background:#def3e8}.publicationBadge.feed{color:#245c8a;background:#e0effb}.publicationBadge.hidden{color:#674190;background:#f0e5fb}.publicationBadge.unverified{color:#805600;background:#fcf0c9}.publicationBadge.offline{color:#783942;background:#f3e2e7}.publicationBadge.broken{color:#903e1b;background:#ffebdf}button.publicationBadge{cursor:pointer;white-space:nowrap;margin-inline:6px}button.publicationBadge:hover{text-decoration:underline}</style>
+<header><b>月昭录</b><div class="actions"><button id="backup">导出登记</button><label class="button">导入登记<input hidden type="file" id="restore" accept=".json"></label></div></header>
+<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="siteSettingsButton">站点设置</button><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input id="query" placeholder="搜索标题与正文" aria-label="搜索标题与正文"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><small id="count"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
+<dialog id="siteSettings">
+<form id="siteSettingsForm">
+<h2>站点设置</h2>
+<label>站点名称<input name="TITLE" required maxlength="80"></label>
+<label>站点简介<textarea name="DESCRIPTION" required maxlength="500"></textarea></label>
+<label>署名<input name="AUTHOR" required maxlength="80"></label>
+<p id="siteSettingsStatus" role="status"></p>
+<button type="submit">保存设置</button>
+<a class="button" href="http://127.0.0.1:3299/" target="_blank" rel="noopener">预览首页</a>
+<button type="button" onclick="this.closest('dialog').close()">关闭</button>
+</form></dialog>
+<dialog id="siteStart"><h2>在 Finder 中显示文稿</h2><p>在工作台目录双击「启动官网本地后台.command」，然后在本机工作台定位 Markdown 文稿。服务已经启动时可直接进入。</p><a id="liveEdit" class="button" href="http://127.0.0.1:18763/">进入本机工作台</a> <button type="button" onclick="this.closest('dialog').close()">关闭</button></dialog><dialog id="editor"><form id="entry"><h2>登记渠道发布</h2><label>渠道与账号<input name="channel" required placeholder="如 朋友圈 · 月昭"></label><label>发布日期<input name="date" type="date" required></label><label>发布链接（如有）<input name="url" type="url" placeholder="https://"></label><label>渠道实际原文<textarea name="body" required></textarea></label><label>核验备注（选填）<input name="evidence" placeholder="如 本人发布后核对，仅好友可见"></label><div class="actions"><button class="primary">保存登记</button><button type="button" onclick="editor.close()">取消</button></div></form></dialog>
+<script src="site-order.js"></script><script src="data.js"></script><script>
+'use strict';
+const works=window.works||[], key='yuezhaolu-publication-records-v1', $=id=>document.getElementById(id);
+let openingDocument=false;
+async function openSite(id=crypto.randomUUID()){
+  if(openingDocument)return;
+  if(location.protocol==='file:'){
+    $('liveEdit').href='http://127.0.0.1:18763/?document='+encodeURIComponent(id);
+    $('siteStart').showModal();return;
+  }
+  openingDocument=true;
+  try{
+    const response=await fetch('/api/open-document/'+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    if(!response.ok)throw Error();
+    say('已在 Finder 中选中文稿。');
+    await SiteOrder.load();
+  }catch{say('打开文稿失败，请检查本机发布服务和默认 Markdown 编辑器。');}
+  finally{openingDocument=false;}
+}
+$('manageSite').onclick=()=>openSite();
+const settingsForm=$('siteSettingsForm');
+const settingsStatus=$('siteSettingsStatus');
+const settingsSave=settingsForm.querySelector('[type="submit"]');
+let settingsVersion;
+async function loadSiteSettings(){
+  settingsSave.disabled=true;
+  settingsStatus.textContent='正在读取设置…';
+  try{
+    const response=await fetch('/api/site-settings');
+    if(!response.ok)throw Error();
+    const {version,values}=await response.json();
+    for(const [key,value] of Object.entries(values)) settingsForm.elements.namedItem(key).value=value;
+    settingsVersion=version;
+    settingsStatus.textContent='';
+    settingsSave.disabled=false;
+  }catch{settingsStatus.textContent='读取设置失败，请重新打开。';}
+}
+$('siteSettingsButton').onclick=()=>{
+  if(location.protocol==='file:'){location.href='http://127.0.0.1:18763/';return;}
+  $('siteSettings').showModal();
+  loadSiteSettings();
+};
+settingsForm.onsubmit=async event=>{
+  event.preventDefault();
+  settingsSave.disabled=true;
+  try{
+    const response=await fetch('/api/site-settings',{
+      method:'PUT',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({version:settingsVersion,values:Object.fromEntries(new FormData(settingsForm))})
+    });
+    if(response.status===409){settingsStatus.textContent='设置已在另一窗口更新。请复制未保存内容，再重新打开设置。';return;}
+    if(!response.ok)throw Error();
+    settingsVersion=(await response.json()).version;
+    settingsStatus.textContent='已保存，可在本地首页预览查看。';
+  }catch{settingsStatus.textContent='保存失败，请重试。';}
+  finally{settingsSave.disabled=false;}
+};
+window.addEventListener('focus',()=>{if(location.protocol!=='file:' && view!=='wechat')SiteOrder.load()});
+const requestedPreview=new URLSearchParams(location.search).get('preview');
+let selected=requestedPreview||works[0]?.id, records=[];
+function say(msg){$('feedback').textContent=msg}
+function valid(r){return r&&typeof r==='object'&&['id','work','channel','date','url','body','evidence'].every(k=>typeof r[k]==='string')&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(r.work)&&(!r.withdrawn||typeof r.withdrawn==='string')}
+let locked=false,lastSaved=null;
+try{lastSaved=localStorage.getItem(key);records=JSON.parse(lastSaved||'[]');if(!Array.isArray(records)||!records.every(valid))throw Error()}catch{records=[];locked=true;say('浏览器登记存储无法读取。为保护旧记录，已暂停写入。')}
+function save(next){if(locked)return false;try{if(localStorage.getItem(key)!==lastSaved){say('另一窗口已修改登记，请先复制当前输入并刷新后保存。');return false}const encoded=JSON.stringify(next);localStorage.setItem(key,encoded);lastSaved=encoded;records=next;render();return true}catch{say('浏览器未能保存，请保留当前输入并检查可用空间。');return false}}
+function el(tag,text,parent){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(parent)parent.append(node);return node}
+function fileLink(label, path, parent) {
+  const anchor = el('a', label, parent);
+  anchor.href = path;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener';
+}
+function link(url,parent){try{const u=new URL(url);if(!['http:','https:'].includes(u.protocol))return;const a=el('a','查看来源链接',parent);a.href=u.href;a.target='_blank';a.rel='noopener noreferrer'}catch{}}
+let view='local';
+function inView(w){
+  if(view==='site') return ['正式站 RSS 全文','原博客数据库本地导出'].includes(w.source);
+  if(view==='wechat') return Boolean(w.wechatBatch);
+  return true;
+}
+const publicationLabels={draft:'草稿',live:'上线',hidden:'隐藏',unverified:'待核实'};
+function statusOf(w){return Object.hasOwn(publicationLabels,w.publicationStatus)?w.publicationStatus:'unverified'}
+function publicationBadge(w,parent,activate){
+  const state=statusOf(w);
+  const badge=el('button',publicationLabels[state],parent);
+  badge.type='button';
+  badge.className='publicationBadge '+state;
+  badge.setAttribute('aria-label','修改官网发布状态：'+w.title+'，当前'+publicationLabels[state]);
+  badge.onclick=activate;
+}
+function showPublicationEditor(){
+  const editor=$('detail').querySelector('details[data-publication-editor]');
+  if(!editor){
+    if(location.protocol==='file:')location.href='http://127.0.0.1:18763/';
+    else say('本机文章状态尚未加载，请刷新工作台后重试。');
+    return;
+  }
+  editor.open=true;
+  editor.querySelector('select').focus();
+}
+for(const [code,label] of Object.entries(publicationLabels)) $('stateFilter').add(new Option(label,code));
+$('stateFilter').onchange=render;
+function isPreviewMaterial(file){
+  return ['官网正文快照','博客适配版'].includes(file.label);
+}
+function previewControls(w,parent){
+  const action=el('button','预览',parent);
+  const status=el('div',null,parent);
+  status.setAttribute('role','status');
+  action.onclick=async()=>{
+    if(location.protocol==='file:'){
+      const url=new URL('http://127.0.0.1:18763/');
+      url.searchParams.set('preview',w.id);
+      location.href=url.href;
+      return;
+    }
+    const tab=window.open('about:blank','_blank');
+    if(tab)tab.opener=null;
+    action.disabled=true;
+    status.textContent='正在准备预览…';
+    try{
+      const id=encodeURIComponent(w.id);
+      const response=await fetch('/api/preview/'+id,{method:'POST'});
+      if(!response.ok)throw Error();
+      const {version}=await response.json();
+      if(!/^[a-f0-9]{64}$/.test(version))throw Error();
+      const url='http://127.0.0.1:3299/workbench/'+id+'/'+version;
+      if(tab && !tab.closed)tab.location.replace(url);
+      else location.assign(url);
+      status.textContent='';
+    }catch{
+      tab?.close();
+      status.textContent='预览加载失败，请重试。';
+    }finally{
+      action.disabled=false;
+    }
+  };
+}
+function publicationDetails(w,parent){
+  const code=statusOf(w);
+  el('h3','官网发布状态',parent);publicationBadge(w,parent,showPublicationEditor);
+  if(w.unpublishedChanges)el('p','本地有尚未发布的修改',parent);
+  if(location.protocol==='file:'||!SiteOrder.items)return;
+  const panel=el('details',null,parent);panel.dataset.publicationEditor='';el('summary','修改这篇文章的状态',panel);
+  const form=el('form',null,panel);
+  const field=el('label','状态',form), select=el('select',null,field);
+  for(const [key,name] of Object.entries(publicationLabels)) select.add(new Option(name,key));
+  select.value=code;
+  const save=el('button','保存文章状态',form);
+  const feedback=el('p',null,form);feedback.setAttribute('role','status');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    save.disabled=true;
+    try{
+      const response=await fetch('/api/publication/'+encodeURIComponent(w.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:select.value})});
+      if(!response.ok)throw Error();
+      await SiteOrder.load();say('已保存「'+w.title+'」的官网发布状态。');
+    }catch{feedback.textContent='状态保存失败，请检查本机服务后重试。'}
+    finally{save.disabled=false}
+  };
+}
+function refreshSources(){
+  const select=$('filter');
+  select.replaceChildren(new Option('全部来源',''));
+  for(const source of new Set(works.filter(inView).map(w=>w.source))) select.add(new Option(source,source));
+}
+for(const button of document.querySelectorAll('[data-view]')) button.onclick=()=>{
+  view=button.dataset.view;if(view!=='wechat' && location.protocol!=='file:') SiteOrder.load();
+  for(const other of document.querySelectorAll('[data-view]')) other.setAttribute('aria-pressed',String(other===button));
+  refreshSources();render();
+};
+refreshSources();
+function render(){$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,source:'本地官网文章'}))) : works.filter(inView);const found=candidates.filter(w=>(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&(w.title+' '+w.body).toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
+$('count').textContent=found.length+' 篇作品';$('list').replaceChildren();for(const w of found){const row=el('div',null,$('list'));const b=el('button',null,row);if(view==='site' && SiteOrder.items) SiteOrder.attach(row,w.id,w.title);b.className='item'+(w.id===selected?' active':'');el('small',w.category||w.source,b);el('strong',w.title,b);b.onclick=()=>{selected=w.id;render()};if(view==='site')publicationBadge(w,row,()=>{selected=w.id;render();showPublicationEditor()})}
+const d=$('detail');d.replaceChildren();const w=found.find(x=>x.id===selected);if(!w){el('p','没有找到符合条件的作品。',d);return}el('small',w.source+(w.date?' · '+w.date:' · 发布日期待核'),d);el('h2',w.title,d);
+const association=el('details',null,d);el('summary','作品标识与关联版本',association);
+el('small',w.id,association);
+for(const file of w.materials||[]){if(view==='site' && isPreviewMaterial(file))continue;const line=el('div',null,association);fileLink(file.label,file.path,line);}
+if(w.wechatBatch)el('p','公众号 · 第 '+w.wechatBatch+' 批 · 第 '+w.wechatPosition+' 篇',association);
+const localVersion=SiteOrder.items?.find(a=>a.id===w.id);
+if(localVersion)el('p','官网本地稿 · '+(localVersion.status==='ready'?'待发布':'草稿'),association);
+const editVersion=el('button','打开官网 Markdown 文稿',association);editVersion.onclick=()=>openSite(w.id);
+if(view==='site')publicationDetails(w,d);
+const files = el('div', null, d);
+files.className = 'actions';
+if(view==='site'){const edit=el('button','在 Finder 中显示文稿',files);edit.onclick=()=>openSite(w.id);previewControls(w,files)}
+for (const file of w.materials || []) {
+  if(view==='site' && (isPreviewMaterial(file)||!/官网|博客/.test(file.label))) continue;
+  if(view==='wechat' && !/公众号|微信|后台/.test(file.label)) continue;
+  fileLink(file.label, file.path, files);
+}
+if (w.images?.length) {
+  el('h3', '配图文件', d);
+  const images = el('div', null, d);
+  images.className = 'actions';
+  w.images.forEach((src, index) => fileLink('配图 ' + (index + 1), src, images));
+}
+if (view!=='site' && w.wechatUrl) {
+  fileLink(w.wechatStatus?.includes('已删除') ? '历史微信地址（文章已删除）' : w.wechatStatus === '仅自己可见' ? '微信原文（仅自己可见）' : '微信公众号原文', w.wechatUrl, files);
+}
+if (view!=='site' && (w.wechatDate || w.wechatStatus)) {
+  el('p', ['公众号发表', w.wechatDate || '发布日期待核', w.wechatStatus].filter(Boolean).join(' · '), d);
+}
+if (view!=='site' && w.wechatStatus?.includes('已删除')) {
+  if (w.wechatDeletedAt) el('p', '删除时间 · ' + w.wechatDeletedAt, d);
+
+}
+if(view!=='wechat') link(w.url,d);
+el('h3','渠道发布记录',d);const entries=records.filter(r=>r.work===w.id);if(!entries.length)el('p','此设备尚无手工登记的发布记录。',d);
+for(const r of entries){const row=el('details',null,d);el('summary',r.channel+' · '+r.date+(r.withdrawn?' · 已撤回':''),row);el('pre',r.body,row);link(r.url,row);if(r.withdrawn)el('small','撤回登记时间 '+r.withdrawn,row);else{const b=el('button','登记已撤回',row);b.onclick=()=>{if(confirm('确认该渠道已经撤回这次发布？原文将保留。'))save(records.map(x=>x.id===r.id?{...x,withdrawn:new Date().toISOString()}:x))}}}
+const add=el('button','＋ 登记渠道发布',d);add.className='primary';add.disabled=locked;add.onclick=()=>{$('entry').reset();$('editor').showModal()};el('p','登记保存在此浏览器，可导出后在另一设备导入。',d).style.fontSize='13px'}
+$('query').oninput=$('filter').onchange=render;
+$('entry').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));if(save([...records,{...data,work:selected,id:(globalThis.crypto.randomUUID?.()||Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join(''))}])){$('editor').close();say('已保存渠道发布记录。')}};
+$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,records},null,2)],{type:'application/json'}));a.download='月昭录-渠道登记.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('restore').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(x.version!==1||!Array.isArray(x.records)||!x.records.every(valid))throw Error();const merged=new Map(records.map(r=>[r.id,r]));for(const r of x.records){const old=merged.get(r.id);if(old&&JSON.stringify(old)!==JSON.stringify(r)){if(['work','channel','date','url','body','evidence'].some(k=>old[k]!==r[k]))throw Error();merged.set(r.id,{...old,withdrawn:old.withdrawn||r.withdrawn})}else merged.set(r.id,r)}if(save([...merged.values()]))say('已合并登记备份。')}catch{say('导入失败，请检查备份格式、作品标识及冲突记录。')}e.target.value=''};render();if(location.protocol!=='file:')SiteOrder.load();
+if(requestedPreview && location.protocol!=='file:')document.querySelector('[data-view="site"]').click();
+const documentId=new URLSearchParams(location.search).get('document');
+if(location.protocol!=='file:' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(documentId||'')){
+  document.querySelector('[data-view="site"]').click();
+  const openRequested=el('button','在 Finder 中显示所选文稿',$('siteTools'));
+  openRequested.onclick=()=>openSite(documentId);
+}
+</script></html>
