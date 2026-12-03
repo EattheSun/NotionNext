@@ -1,6 +1,10 @@
 """比较拟恢复范围与隔离包的作品、规范地址及历史网址。"""
 import argparse
+import hashlib
 import json
+import re
+from html.parser import HTMLParser
+from xml.etree import ElementTree
 from pathlib import Path
 
 
@@ -26,6 +30,52 @@ def compare(expected, entries):
     return issues
 
 
+class BodyImages(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sources = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            self.sources.add(dict(attrs).get("src", ""))
+
+
+def check_outputs(bundle, manifest, records):
+    issues = []
+    origin = manifest["site"]["origin"]
+    posts = [r for r in records if r["type"] == "Post"]
+    expected = [(r["feedId"], origin + r["href"]) for r in posts]
+    rss = bundle / "public/rss"
+    items = json.loads((rss / "feed.json").read_text())["items"]
+    atom = ElementTree.parse(rss / "atom.xml").findall("{*}entry")
+    xml = ElementTree.parse(rss / "feed.xml").findall("./channel/item")
+    for name, actual in (
+        ("JSON Feed", [(r["id"], r["url"]) for r in items]),
+        ("Atom", [(r.findtext("{*}id"), r.find("{*}link").get("href")) for r in atom]),
+        ("RSS", [(r.findtext("guid"), r.findtext("link")) for r in xml]),
+    ):
+        if actual != expected:
+            issues.append(name + "的作品、顺序或网址与正文索引不符")
+    images = BodyImages()
+    for r in records:
+        images.feed(r["localHtml"])
+        if r["pageCoverThumbnail"]:
+            images.sources.add(r["pageCoverThumbnail"])
+    media = {m["name"]: m["sha256"] for m in manifest["media"]}
+    actual_files = {"/" + f.relative_to(bundle / "public").as_posix()
+                    for f in (bundle / "public/media").rglob("*") if f.is_file()}
+    if images.sources != media.keys() or images.sources != actual_files:
+        issues.append("正文、封面、清单和公开目录中的配图集合不一致")
+    for name, digest in media.items():
+        if not re.fullmatch(r"/media/[a-f0-9]{64}\.(png|jpe?g|gif|webp)", name):
+            issues.append("配图路径格式有误")
+            continue
+        f = bundle / "public" / name[1:]
+        if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != digest:
+            issues.append("配图缺失或内容有变：" + name)
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scope", type=Path, help="拟恢复范围 JSON")
@@ -39,6 +89,7 @@ def main():
     issues = compare(scope["works"], manifest["entries"])
     actual = [dict(workId=r["workId"], canonicalPath=r["href"], aliases=r["aliases"]) for r in records]
     issues.extend("正文索引：" + issue for issue in compare(scope["works"], actual))
+    issues.extend(check_outputs(args.bundle, manifest, records))
     if issues:
         parser.exit(1, "\n".join(issues) + "\n")
     print(f"范围与网址相符，共 {len(actual)} 条。生产公开许可另行确认。")
