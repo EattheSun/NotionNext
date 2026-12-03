@@ -78,6 +78,6 @@ export async function getStaticPaths() {
 
   return {
     paths,
-    fallback: true
+    fallback: process.env.EXPORT ? false : 'blocking'
   }
 }

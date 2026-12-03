@@ -24,7 +24,7 @@ export async function getStaticPaths({ locale }) {
     paths: Array.from({ length: totalPages - 1 }, (_, i) => ({
       params: { page: '' + (i + 2) }
     })),
-    fallback: true
+    fallback: process.env.EXPORT ? false : 'blocking'
   }
 }
 
