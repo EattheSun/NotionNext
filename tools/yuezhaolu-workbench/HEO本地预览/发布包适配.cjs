@@ -25,7 +25,7 @@ function installPublication(bundle, runtime) {
   if (!api.includes(entry) || !api.includes(resolver)) throw Error('HEO 候选接口与发布适配不匹配')
 
   const site = manifest.site
-  const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin }
+  const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true) }
   const info = { title: site.title, description: site.description, link: site.origin }
   const wrapper = `
 export async function fetchGlobalAllData(...args) {

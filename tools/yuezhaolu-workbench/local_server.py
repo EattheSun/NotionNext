@@ -11,18 +11,19 @@ from urllib.parse import urlsplit, unquote, urljoin
 from functools import lru_cache
 import mimetypes
 import editable_document
+import site_release
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18763
 sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
 from article_statement import statement_html, strip_statement
 
-SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭"}
-SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80}
+SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true"}
+SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5}
 
 def site_settings(db):
     row = db.execute("SELECT version, values_json FROM site_settings_versions ORDER BY version DESC LIMIT 1").fetchone()
-    return {"version": row['version'], "values": json.loads(row['values_json'])} if row else {"version": 0, "values": SITE_DEFAULTS}
+    return {"version": row['version'], "values": {**SITE_DEFAULTS, **json.loads(row['values_json'])}} if row else {"version": 0, "values": SITE_DEFAULTS}
 
 def database():
     db = sqlite3.connect(ROOT / "官网文章.sqlite3")
@@ -31,6 +32,7 @@ def database():
 
 def initialize():
     with database() as db:
+        site_release.initialize(db)
         db.execute("CREATE TABLE IF NOT EXISTS site_settings_versions(version INTEGER PRIMARY KEY, values_json TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS articles(id TEXT PRIMARY KEY,title TEXT,body TEXT,status TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS revisions(version INTEGER PRIMARY KEY,id TEXT,title TEXT,body TEXT,status TEXT,saved_at TEXT DEFAULT CURRENT_TIMESTAMP)")
@@ -89,6 +91,25 @@ def publication_fields(db, article):
                 publicationManual=bool(event and event['rule_version'] == 3),
                 unpublishedChanges=bool(status=='live' and article_digest(article)!=event['digest']))
 
+def freeze_preview(db, article):
+    files = []
+    for relative in dict.fromkeys(re.findall(r'!\[[^\]]*\]\((assets/articles/[^)]+)\)', article['body'])):
+        file = (ROOT / relative).resolve()
+        if not file.is_relative_to(ROOT / 'assets' / 'articles') or file.suffix.lower() not in {'.png', '.jpg', '.jpeg', '.webp', '.gif'} or not file.is_file():
+            raise site_release.ReleaseError(f"「{article['title']}」缺少可用配图，请检查文稿。")
+        content = file.read_bytes()
+        digest = hashlib.sha256(content).hexdigest()
+        db.execute('INSERT OR IGNORE INTO preview_media VALUES(?,?,?)', (digest, mimetypes.guess_type(file)[0], content))
+        files.append(dict(source=relative, url='/preview-media/' + digest, sha256=digest))
+    item = dict(id=article['id'], title=article['title'], body=article['body'], attachments=files)
+    version = hashlib.sha256(json.dumps(item, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    snapshot = dict(schemaVersion=1, version=version, scope='local-preview', articles=[item])
+    manifest = json.dumps(snapshot, ensure_ascii=False)
+    db.execute('INSERT OR IGNORE INTO preview_versions VALUES(?,?,?)', (article['id'], version, manifest))
+    db.execute('INSERT OR REPLACE INTO local_previews VALUES(?,?)', (article['id'], manifest))
+    return snapshot
+
+
 class Handler(BaseHTTPRequestHandler):
     def output(self, data, mime='application/json', code=200):
         self.send_response(code)
@@ -128,6 +149,9 @@ class Handler(BaseHTTPRequestHandler):
             title,body = escape(article['title']),escape(article['body'])
             page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'"><title>{title}</title><link rel="stylesheet" href="/HEO本地预览/黑金排版.css"><main class="yuezhao-article"><small>本机文稿快照</small><h1>{title}</h1><article></article></main><script src="/assets/marked/marked.umd.js"></script><script src="/HEO本地预览/article-layout.js"></script><script src="/snapshot.js"></script></html>"""
             return self.output(page.encode(),'text/html; charset=utf-8')
+        if path == '/api/site-release':
+            with database() as db:
+                return self.output(json.dumps(site_release.latest_receipt(db), ensure_ascii=False).encode())
         if path == '/api/site-settings':
             with database() as db:
                 return self.output(json.dumps(site_settings(db), ensure_ascii=False).encode())
@@ -166,26 +190,36 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or self.headers.get('Origin') != 'http://'+self.headers['Host']:
             return self.send_error(403)
+        if self.path == '/api/site-release':
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 1024 or json.loads(self.rfile.read(size)) != {}:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return self.output('{"error":"发布请求格式无效。"}'.encode(), code=400)
+            try:
+                with database() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    editable_document.synchronize(db, ROOT)
+                    receipt = site_release.generate(db, ROOT, site_settings(db), publication_fields, freeze_preview)
+            except site_release.ReleaseError as exc:
+                return self.output(json.dumps({'error': str(exc)}, ensure_ascii=False).encode(), code=409)
+            except (OSError, sqlite3.Error, ValueError):
+                return self.output('{"error":"暂时无法读取或保存隔离发布版，请检查本机服务后重试。"}'.encode(), code=503)
+            return self.output(json.dumps(receipt, ensure_ascii=False).encode())
         preview = re.fullmatch('/api/preview/('+editable_document.UUID+')',self.path)
         if preview:
-            with database() as db:
-                editable_document.synchronize(db, ROOT)
-                article = db.execute("SELECT id,title,body FROM articles WHERE id=?",(preview[1],)).fetchone()
-                if not article: return self.send_error(404)
-                files = []
-                for relative in dict.fromkeys(re.findall(r'!\[[^\]]*\]\((assets/articles/[^)]+)\)',article['body'])):
-                    file = (ROOT / relative).resolve()
-                    if not file.is_relative_to(ROOT/'assets'/'articles') or file.suffix.lower() not in {'.png','.jpg','.jpeg','.webp','.gif'} or not file.is_file():
-                        return self.send_error(422,'Preview image unavailable')
-                    content = file.read_bytes()
-                    digest = hashlib.sha256(content).hexdigest()
-                    db.execute('INSERT OR IGNORE INTO preview_media VALUES(?,?,?)',(digest,mimetypes.guess_type(file)[0],content))
-                    files.append(dict(source=relative,url='/preview-media/'+digest,sha256=digest))
-                item = dict(article,attachments=files)
-                version = hashlib.sha256(json.dumps(item,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-                manifest = json.dumps(dict(schemaVersion=1,version=version,scope='local-preview',articles=[item]),ensure_ascii=False)
-                db.execute("INSERT OR IGNORE INTO preview_versions VALUES(?,?,?)",(preview[1],version,manifest))
-                db.execute("INSERT OR REPLACE INTO local_previews VALUES(?,?)",(preview[1],manifest))
+            try:
+                with database() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    editable_document.synchronize(db, ROOT)
+                    article = db.execute("SELECT id,title,body FROM articles WHERE id=?", (preview[1],)).fetchone()
+                    if not article:
+                        return self.send_error(404)
+                    snapshot = freeze_preview(db, article)
+            except site_release.ReleaseError as exc:
+                return self.output(json.dumps({'error': str(exc)}, ensure_ascii=False).encode(), code=422)
+            version = snapshot['version']
             base = '/preview/'+preview[1]+'/v/'+version+'/'
             return self.output(json.dumps(dict(version=version,previewUrl=base,manifestUrl=base+'manifest.json')).encode())
         match = re.fullmatch('/api/open-document/('+editable_document.UUID+')',self.path)
@@ -215,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
                 if any(not isinstance(value, str) or not 0 < len(value.strip()) <= SITE_LIMITS[key] for key, value in values.items()):
                     raise ValueError
                 clean = {key: value.strip() for key, value in values.items()}
+                if clean['HEO_POST_LIST_COVER'] not in ('true', 'false'):
+                    raise ValueError
             except (TypeError, AttributeError, KeyError, ValueError):
                 return self.send_error(400)
             with database() as db:

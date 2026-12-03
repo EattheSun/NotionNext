@@ -64,7 +64,9 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
   }
   const origin = new URL(input.site.origin)
   if (origin.protocol !== 'https:' || origin.username || origin.password || input.site.origin !== origin.origin) throw Error('官网域名必须为规范 HTTPS 来源')
-  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author) }
+  const showPostCover = input.site.showPostCover ?? true
+  if (typeof showPostCover !== 'boolean') throw Error('文章列表封面设置无效')
+  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover }
   const routes = new Set()
   const feedIds = new Set()
   const works = new Set()
@@ -80,7 +82,7 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
     works.add(item.workId)
     if (!Array.isArray(item.aliases) || !Array.isArray(item.tags) || !Array.isArray(article.attachments)) throw Error('附件、别名或标签无效')
     const href = validRoute(item.canonicalPath)
-    const aliases = [...new Set([...item.aliases, '/article/' + item.legacyId, '/article/' + item.legacyId.replaceAll('-', '')])].map(validRoute).sort()
+    const aliases = [...new Set([...item.aliases, '/article/' + item.legacyId, '/article/' + item.legacyId.replaceAll('-', '')])].map(validRoute).filter(alias => alias !== href).sort()
     for (const route of [href, ...aliases]) {
       if (routes.has(route.toLowerCase())) throw Error('文章路径冲突')
       routes.add(route.toLowerCase())
@@ -158,9 +160,19 @@ async function main() {
   const root = path.resolve(outputRoot)
   fs.mkdirSync(root, { recursive: true, mode: 0o700 })
   const final = path.join(root, artifact.releaseId)
-  if (fs.existsSync(final)) throw Error('该发布版本已存在')
+  const files = [['manifest.json', JSON.stringify(artifact.manifest, null, 2)], ...artifact.files]
+  if (fs.existsSync(final)) {
+    for (const [name, content] of files) {
+      const target = path.join(final, name)
+      if (fs.realpathSync(target) !== target || !fs.readFileSync(target).equals(Buffer.from(content))) {
+        throw Error('已有同版发布包内容不一致')
+      }
+    }
+    console.log(final)
+    return
+  }
   const temp = fs.mkdtempSync(path.join(root, '.staging-'))
-  for (const [name, content] of [['manifest.json', JSON.stringify(artifact.manifest, null, 2)], ...artifact.files]) {
+  for (const [name, content] of files) {
     const target = path.join(temp, name)
     fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.writeFileSync(target, content, { flag: 'wx' })
