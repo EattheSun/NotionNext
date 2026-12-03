@@ -2,10 +2,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 from urllib.request import Request
 
-from reader_acceptance import SameOriginRedirect, audit, checklist, route_url, standby_origin
+from reader_acceptance import OriginAddressHandler, SameOriginRedirect, audit, checklist, route_url, standby_origin
 
 
 class ReaderAcceptanceTest(unittest.TestCase):
@@ -15,6 +16,24 @@ class ReaderAcceptanceTest(unittest.TestCase):
                       'http://backup.example', 'backup.example:8080', 'backup.example?q=x', '127.0.0.1'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 standby_origin(value)
+
+    def test_origin_ip_preserves_tls_hostname(self):
+        handler = OriginAddressHandler('192.0.2.10')
+        request = Request('https://yuezhaolu.com/')
+        socket_connection = Mock()
+        tls_context = Mock()
+
+        def open_connection(factory, req):
+            connection = factory(req.host, context=tls_context, timeout=4)
+            connection.connect()
+
+        with patch.object(handler, 'do_open', side_effect=open_connection), patch(
+            'reader_acceptance.socket.create_connection', return_value=socket_connection
+        ) as connect:
+            handler.https_open(request)
+
+        connect.assert_called_once_with(('192.0.2.10', 443), 4, None)
+        tls_context.wrap_socket.assert_called_once_with(socket_connection, server_hostname='yuezhaolu.com')
 
     def test_same_origin_only(self):
         base='https://yuezhaolu.com'
