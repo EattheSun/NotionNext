@@ -2,7 +2,9 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
+const { navigationComponentChanges } = require('./导航组件适配.cjs')
 const { installHeroSettings } = require('./推荐设置适配.cjs')
+const { installPagination } = require('./列表分页适配.cjs')
 
 function readVerifiedFile(bundle, relative, expected) {
   const bytes = fs.readFileSync(path.join(bundle, relative))
@@ -28,21 +30,13 @@ function installPublication(bundle, runtime) {
   const site = manifest.site
   const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true),
     HEO_HERO_RECOMMEND_POST_TAG: site.heroRecommendTag ?? '推荐',
-    HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false) }
+    HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false),
+    POSTS_PER_PAGE: site.postsPerPage ?? 12 }
   const info = { title: site.title, description: site.description, link: site.origin }
   const navigation = site.navigation
-  const menuFiles = new Map()
-  if (navigation !== undefined) {
-    if (!Array.isArray(navigation)) throw Error('发布包菜单格式无效')
-    settings.CUSTOM_MENU = true
-    for (const component of ['MenuItemDrop.js', 'MenuItemCollapse.js']) {
-      const filename = path.join(runtime, 'themes/heo/components', component)
-      const text = fs.readFileSync(filename, 'utf8')
-      const inheritedTarget = 'href={sLink.href} target={link?.target}'
-      if (!text.includes(inheritedTarget)) throw Error('HEO 子菜单组件与发布适配不匹配')
-      menuFiles.set(filename, text.replace(inheritedTarget, 'href={sLink.href} target={sLink.target ?? link?.target}'))
-    }
-  }
+  if (navigation !== undefined && !Array.isArray(navigation)) throw Error('发布包菜单格式无效')
+  const menuFiles = navigation === undefined ? [] : navigationComponentChanges(runtime)
+  if (navigation !== undefined) settings.CUSTOM_MENU = true
   const wrapper = `
 export async function fetchGlobalAllData(...args) {
   const props = await fetchCandidateSiteData(...args)
@@ -61,6 +55,7 @@ export async function fetchGlobalAllData(...args) {
   fs.writeFileSync(path.join(runtime, stylePath), style)
   fs.writeFileSync(apiPath, adapted + wrapper)
   installHeroSettings(runtime)
+  installPagination(runtime)
   for (const [filename, content] of menuFiles) fs.writeFileSync(filename, content)
   for (const relative of ['lib/db/confirmed.json','public/rss/feed.xml','public/rss/atom.xml','public/rss/feed.json']) {
     fs.mkdirSync(path.dirname(path.join(runtime, relative)), { recursive: true })

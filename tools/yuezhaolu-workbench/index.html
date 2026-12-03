@@ -14,6 +14,7 @@
 <label>站点名称<input name="TITLE" required maxlength="80"></label>
 <label>站点简介<textarea name="DESCRIPTION" required maxlength="500"></textarea></label>
 <label>署名<input name="AUTHOR" required maxlength="80"></label>
+<label>文章每页篇数<input name="POSTS_PER_PAGE" type="number" min="1" max="9007199254740991" step="1" required></label>
 <label>文章列表封面<select name="HEO_POST_LIST_COVER"><option value="true">显示</option><option value="false">隐藏</option></select></label>
 <label>首页推荐标签<input name="HEO_HERO_RECOMMEND_POST_TAG" maxlength="80" placeholder="留空显示最近更新"></label>
 <label>推荐文章顺序<select name="HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME"><option value="false">按文章列表顺序</option><option value="true">按更新时间倒序</option></select></label>
@@ -103,9 +104,11 @@ settingsForm.onsubmit=async event=>{
   event.preventDefault();
   settingsSave.disabled=true;
   try{
+    const values=Object.fromEntries(new FormData(settingsForm));
+    values.POSTS_PER_PAGE=String(settingsForm.elements.namedItem('POSTS_PER_PAGE').valueAsNumber);
     const response=await fetch('/api/site-settings',{
       method:'PUT',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({version:settingsVersion,values:Object.fromEntries(new FormData(settingsForm))})
+      body:JSON.stringify({version:settingsVersion,values})
     });
     if(response.status===409){settingsStatus.textContent='设置已在另一窗口更新。请复制未保存内容，再重新打开设置。';return;}
     if(!response.ok)throw Error();

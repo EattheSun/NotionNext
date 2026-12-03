@@ -3,10 +3,12 @@
 export async function fetchGlobalAllData(...args) {
   const props = await fetchCandidateSiteData(...args)
   try {
-    const response = await fetch('http://127.0.0.1:18763/api/site-settings', { cache: 'no-store' })
+    const response = await fetch('http://127.0.0.1:18763/api/site-preview-config', { cache: 'no-store' })
     if (!response.ok) return props
+    const { values, navigation } = await response.json()
     const { TITLE, DESCRIPTION, AUTHOR, HEO_POST_LIST_COVER,
-      HEO_HERO_RECOMMEND_POST_TAG, HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME } = (await response.json()).values
+      HEO_HERO_RECOMMEND_POST_TAG, HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME, POSTS_PER_PAGE } = values
+    const hasNavigation = Array.isArray(navigation)
     // 保留字符串 false，让 HEO siteConfig 越过旧版假值回退判断。
     const cover = ['true', 'false'].includes(HEO_POST_LIST_COVER) ? { HEO_POST_LIST_COVER } : {}
     const recommendation = {
@@ -16,7 +18,8 @@ export async function fetchGlobalAllData(...args) {
     return {
       ...props,
       siteInfo: { ...props.siteInfo, title: TITLE, description: DESCRIPTION },
-      NOTION_CONFIG: { ...props.NOTION_CONFIG, TITLE, DESCRIPTION, AUTHOR, ...cover, ...recommendation }
+      ...(hasNavigation ? { customMenu: navigation } : {}),
+      NOTION_CONFIG: { ...props.NOTION_CONFIG, TITLE, DESCRIPTION, AUTHOR, ...cover, ...recommendation, POSTS_PER_PAGE: Number(POSTS_PER_PAGE ?? 12), ...(hasNavigation ? { CUSTOM_MENU: true } : {}) }
     }
   } catch {
     return props

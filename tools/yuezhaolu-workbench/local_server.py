@@ -20,9 +20,9 @@ sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
 from article_statement import statement_html, strip_statement
 
 SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true",
-                 "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false"}
+                 "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false", "POSTS_PER_PAGE": "12"}
 SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5,
-               "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5}
+               "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5, "POSTS_PER_PAGE": 16}
 
 def site_settings(db):
     row = db.execute("SELECT version, values_json FROM site_settings_versions ORDER BY version DESC LIMIT 1").fetchone()
@@ -159,6 +159,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/site-release':
             with database() as db:
                 return self.output(json.dumps(site_release.latest_receipt(db), ensure_ascii=False).encode())
+        if path == '/api/site-preview-config':
+            with database() as db:
+                db.execute("BEGIN")
+                config = site_settings(db)
+                config['navigation'] = site_navigation.heo_menu(site_navigation.read(db)['items'])
+                return self.output(json.dumps(config, ensure_ascii=False).encode())
         if path == '/api/site-settings':
             with database() as db:
                 return self.output(json.dumps(site_settings(db), ensure_ascii=False).encode())
@@ -277,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not value and key != "HEO_HERO_RECOMMEND_POST_TAG":
                         raise ValueError
                     if key in ("HEO_POST_LIST_COVER", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME") and value not in ("true", "false"):
+                        raise ValueError
+                    if key == "POSTS_PER_PAGE" and (not re.fullmatch(r"[1-9][0-9]*", value) or int(value) > 9007199254740991):
                         raise ValueError
             except (TypeError, AttributeError, KeyError, ValueError):
                 return self.send_error(400)

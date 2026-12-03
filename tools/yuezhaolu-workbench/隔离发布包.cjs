@@ -71,7 +71,9 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
   if (typeof heroRecommendTag !== 'string' || heroRecommendTag.length > 80 || typeof heroRecommendSortByUpdated !== 'boolean') {
     throw Error('首页推荐设置无效')
   }
-  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated }
+  const postsPerPage = input.site.postsPerPage ?? 12
+  if (!Number.isSafeInteger(postsPerPage) || postsPerPage < 1) throw Error('文章每页篇数无效')
+  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage }
   if (Object.hasOwn(input.site, 'navigationItems')) {
     if (!Array.isArray(layout.navigation)) throw Error('网站菜单无效')
     site.navigation = layout.navigation

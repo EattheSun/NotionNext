@@ -144,6 +144,7 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
                      showPostCover=site.get('HEO_POST_LIST_COVER', 'true') == 'true',
                      heroRecommendTag=site.get('HEO_HERO_RECOMMEND_POST_TAG', '推荐'),
                      heroRecommendSortByUpdated=site.get('HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME', 'false') == 'true',
+                     postsPerPage=int(site.get('POSTS_PER_PAGE', '12')),
                      navigationItems=site_navigation.read(db)['items']),
         'items': [],
     }
