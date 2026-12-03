@@ -244,12 +244,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_error(413)
                 request = json.loads(self.rfile.read(size))
                 values = request['values']
-                if values.keys() != SITE_LIMITS.keys():
+                if values.keys() not in (SITE_LIMITS.keys(), SITE_LIMITS.keys() - {"HEO_POST_LIST_COVER"}):
                     raise ValueError
                 if any(not isinstance(value, str) or not 0 < len(value.strip()) <= SITE_LIMITS[key] for key, value in values.items()):
                     raise ValueError
                 clean = {key: value.strip() for key, value in values.items()}
-                if clean['HEO_POST_LIST_COVER'] not in ('true', 'false'):
+                if clean.get('HEO_POST_LIST_COVER', 'true') not in ('true', 'false'):
                     raise ValueError
             except (TypeError, AttributeError, KeyError, ValueError):
                 return self.send_error(400)
@@ -258,6 +258,7 @@ class Handler(BaseHTTPRequestHandler):
                 current = site_settings(db)
                 if request.get('version') != current['version']:
                     return self.send_error(409)
+                clean = {**current['values'], **clean}
                 if clean != current['values']:
                     db.execute("INSERT INTO site_settings_versions(values_json) VALUES(?)", (json.dumps(clean, ensure_ascii=False),))
                 result = site_settings(db)
