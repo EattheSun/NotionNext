@@ -2,6 +2,8 @@
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const { execFileSync } = require('node:child_process')
+const { renderArticle } = require('./HEO本地预览/article-layout.js')
 const { pathToFileURL } = require('node:url')
 
 const scope = 'isolated-publication'
@@ -9,7 +11,6 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const sha = /^[a-f0-9]{64}$/
 const kinds = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
 const topLevel = new Set(['api', '_next', 'workbench', 'preview', 'preview-media', 'media', 'rss', 'search', 'archive', 'category', 'tag', 'subscribe', 'sitemap.xml', 'robots.txt'])
-const htmlTags = new Set('p h1 h2 h3 h4 h5 h6 strong em u del blockquote ul ol li hr br pre code table thead tbody tr th td a img'.split(' '))
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char])
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
 
@@ -41,40 +42,6 @@ function matchesImage(bytes, ext) {
   return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
 }
 
-function markdownToHtml(body, media, marked, parseFragment) {
-  function safe(node) {
-    if (node.nodeName === '#text') return escape(node.value)
-    const tag = node.tagName
-    const children = () => (node.childNodes || []).map(safe).join('')
-    if (!tag) return children()
-    if (!htmlTags.has(tag)) return ''
-    const attribute = name => node.attrs?.find(item => item.name === name)?.value || ''
-    if (tag === 'img') {
-      const source = media.get(attribute('src'))
-      if (!source) throw Error('正文引用了未在所选清单中的配图')
-      return '<img src="' + source + '" alt="' + escape(attribute('alt')) + '">'
-    }
-    if (tag === 'a') {
-      const href = attribute('href')
-      if (href.startsWith('#')) return '<a href="' + escape(href) + '">' + children() + '</a>'
-      if (/^https?:\/\//i.test(href)) {
-        let url
-        try { url = new URL(href) } catch {}
-        if (url && !url.username && !url.password && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
-          return '<a href="' + escape(url.href) + '" rel="noopener noreferrer">' + children() + '</a>'
-        }
-      }
-      return children()
-    }
-    if (tag === 'br' || tag === 'hr') return '<' + tag + '>'
-    if (tag === 'ol' && /^\d{1,9}$/.test(attribute('start'))) return '<ol start="' + attribute('start') + '">' + children() + '</ol>'
-    return '<' + tag + '>' + children() + '</' + tag + '>'
-  }
-  const fragment = parseFragment(marked.parse(body, { breaks: true }))
-  const text = node => node.nodeName === '#text' ? node.value : htmlTags.has(node.tagName) || !node.tagName ? (node.childNodes || []).map(text).join(' ') : ''
-  return { localHtml: '<div class="yuezhao-article">' + safe(fragment) + '</div>', searchText: text(fragment).replace(/\s+/g, ' ').trim() }
-}
-
 function feeds(records, site) {
   const posts = records.filter(record => record.type === 'Post')
   const absolute = suffix => new URL(suffix, site.origin).href
@@ -90,8 +57,11 @@ function feeds(records, site) {
   return { rss, atom, json }
 }
 
-function buildPublication(input, mediaRoot, { marked, parseFragment }) {
+function buildPublication(input, mediaRoot, { marked, parseFragment, layout, articleCss }) {
   if (input.schemaVersion !== 1 || input.scope !== scope || !Array.isArray(input.items) || typeof input.rendererVersion !== 'string' || !input.rendererVersion) throw Error('隔离发布清单版本或范围不匹配')
+  if (!Array.isArray(layout?.bodies) || layout.bodies.length !== input.items.length || typeof layout.statementHtml !== 'string' || !Buffer.isBuffer(articleCss)) {
+    throw Error('须提供共享正文布局和主题样式')
+  }
   const origin = new URL(input.site.origin)
   if (origin.protocol !== 'https:' || origin.username || origin.password || input.site.origin !== origin.origin) throw Error('官网域名必须为规范 HTTPS 来源')
   const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author) }
@@ -101,7 +71,7 @@ function buildPublication(input, mediaRoot, { marked, parseFragment }) {
   const assets = new Map()
   const usedImages = new Set()
   const entries = []
-  const records = input.items.map(item => {
+  const records = input.items.map((item, index) => {
     const snapshot = item.snapshot
     const article = snapshot.articles?.[0]
     if (snapshot.scope !== 'local-preview' || snapshot.schemaVersion !== 1 || snapshot.articles?.length !== 1 ||
@@ -127,11 +97,13 @@ function buildPublication(input, mediaRoot, { marked, parseFragment }) {
       media.set(attachment.source, target)
       assets.set(target, bytes)
     }
-    const rendered = markdownToHtml(article.body, media, marked, parseFragment)
+    const { localHtml, searchText, usedMedia } = renderArticle({
+      body: layout.bodies[index], media, statementHtml: layout.statementHtml, marked, parseFragment, requireImages: true
+    })
     const cover = item.cover ? media.get(item.cover) : ''
     if (item.cover && !cover) throw Error('封面不在所选附件中')
     if (cover) usedImages.add(cover)
-    for (const match of rendered.localHtml.matchAll(/<img src="([^"]+)"/g)) usedImages.add(match[1])
+    for (const image of usedMedia) usedImages.add(image)
     const publishDate = new Date(item.publishDate).toISOString()
     const lastEditedDate = new Date(item.lastEditedDate).toISOString()
     if (!['Post', 'Page'].includes(item.type)) throw Error('文章类型无效')
@@ -140,18 +112,36 @@ function buildPublication(input, mediaRoot, { marked, parseFragment }) {
       status: 'Published', type: item.type, summary: String(item.summary || ''), category: String(item.category || ''),
       publishDate, publishDay: publishDate.slice(0, 10), lastEditedDate, lastEditedDay: lastEditedDate.slice(0, 10),
       tags: item.tags.map(String), tagItems: item.tags.map(name => ({name: String(name), color: 'gray'})),
-      pageCoverThumbnail: cover, ext: {}, ...rendered }
+      pageCoverThumbnail: cover, ext: {}, localHtml, searchText }
   })
   const media = [...usedImages].sort().map(name => ({ name, sha256: digest(assets.get(name)) }))
-  const releaseId = digest(JSON.stringify({schemaVersion: 1, site, records, entries, media, rendererVersion: input.rendererVersion}))
+  const themeSha256 = digest(articleCss)
+  const releaseId = digest(JSON.stringify({schemaVersion: 1, site, records, entries, media, themeSha256, rendererVersion: input.rendererVersion}))
   const subscription = feeds(records, site)
-  return { releaseId, manifest: { schemaVersion: 1, scope, releaseId, site, entries, media }, files: new Map([
+  return { releaseId, manifest: { schemaVersion: 1, scope, releaseId, site, entries, media, themeSha256 }, files: new Map([
     ['lib/db/confirmed.json', JSON.stringify(records, null, 2)],
+    ['styles/workbench-article.css', articleCss],
     ['public/rss/feed.xml', subscription.rss],
     ['public/rss/atom.xml', subscription.atom],
     ['public/rss/feed.json', JSON.stringify(subscription.json, null, 2)],
     ...media.map(asset => ['public' + asset.name, assets.get(asset.name)])
   ]) }
+}
+
+function readLayout(bodies) {
+  // 复用工作台预览的声明去重与渲染规则。文稿经标准输入传入，不进入命令行。
+  const library = path.join(__dirname, '../../01-总资料/排版主题')
+  const program = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'from article_statement import strip_statement, statement_html',
+    'bodies = [strip_statement(body) for body in json.load(sys.stdin)]',
+    'json.dump(dict(bodies=bodies, statementHtml=statement_html("moon", inline=False)), sys.stdout, ensure_ascii=False)'
+  ].join('\n')
+  const result = execFileSync('python3', ['-B', '-X', 'utf8', '-c', program, library], {
+    input: JSON.stringify(bodies), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024
+  })
+  return JSON.parse(result)
 }
 
 async function main() {
@@ -160,7 +150,11 @@ async function main() {
   const resolve = name => require.resolve(name, { paths: [path.resolve(dependencyDir)] })
   const { marked } = await import(pathToFileURL(resolve('marked')).href)
   const { parseFragment } = await import(pathToFileURL(resolve('parse5')).href)
-  const artifact = buildPublication(JSON.parse(fs.readFileSync(inputFile, 'utf8')), mediaRoot, { marked, parseFragment })
+  const input = JSON.parse(fs.readFileSync(inputFile, 'utf8'))
+  if (!Array.isArray(input.items)) throw Error('缺少明确选中的作品列表')
+  const layout = readLayout(input.items.map(item => item.snapshot.articles[0].body))
+  const articleCss = fs.readFileSync(path.join(__dirname, 'HEO本地预览/黑金排版.css'))
+  const artifact = buildPublication(input, mediaRoot, { marked, parseFragment, layout, articleCss })
   const root = path.resolve(outputRoot)
   fs.mkdirSync(root, { recursive: true, mode: 0o700 })
   const final = path.join(root, artifact.releaseId)

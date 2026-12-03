@@ -8,4 +8,57 @@ function articleOutline(titles) {
   return '<section class="article-outline" aria-label="本文脉络"><p>本文脉络</p><div class="outline-grid">' + cells.join('') + '</div></section>'
 }
 
-if (typeof module !== 'undefined') module.exports = { articleOutline }
+function renderArticle({ body, media, statementHtml, marked, parseFragment, requireImages = false }) {
+  const escape = value => String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char])
+  const allowed = new Set('p h1 h2 h3 h4 h5 h6 strong em u del blockquote ul ol li hr br pre code table thead tbody tr th td a img'.split(' '))
+  const usedMedia = new Set()
+
+  function safe(node) {
+    if (node.nodeName === '#text') return escape(node.value)
+    const tag = node.tagName
+    if (!allowed.has(tag)) return ''
+    const content = () => (node.childNodes || []).map(safe).join('')
+    const attr = name => node.attrs?.find(item => item.name === name)?.value || ''
+    if (tag === 'img') {
+      const source = media.get(attr('src'))
+      if (!source) {
+        if (requireImages) throw Error('正文引用了未在所选清单中的配图')
+        return ''
+      }
+      usedMedia.add(source)
+      return '<img src="' + escape(source) + '" alt="' + escape(attr('alt')) + '">'
+    }
+    if (tag === 'a') {
+      const href = attr('href')
+      if (href.startsWith('#')) return '<a href="' + escape(href) + '">' + content() + '</a>'
+      if (/^https?:\/\//i.test(href)) {
+        let url
+        try { url = new URL(href) } catch {}
+        if (url && !url.username && !url.password && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+          return '<a href="' + escape(url.href) + '" rel="noopener noreferrer">' + content() + '</a>'
+        }
+      }
+      return content()
+    }
+    if (tag === 'hr' || tag === 'br') return '<' + tag + '>'
+    if (tag === 'ol' && /^\d{1,9}$/.test(attr('start'))) return '<ol start="' + attr('start') + '">' + content() + '</ol>'
+    if (/^h[1-4]$/.test(tag)) return '<' + tag + '><span class="content">' + content() + '</span></' + tag + '>'
+    return '<' + tag + '>' + content() + '</' + tag + '>'
+  }
+
+  const nodes = parseFragment(marked.parse(body, { breaks: true })).childNodes
+  const chapters = nodes.filter(node => node.tagName === 'h2')
+  const text = node => node.nodeName === '#text' ? node.value :
+    allowed.has(node.tagName) ? (node.childNodes || []).map(text).join('') : ''
+  const outline = articleOutline(chapters.map(text))
+  const articleHtml = nodes.map(node => (node === chapters[0] ? outline : '') + safe(node)).join('')
+  return {
+    localHtml: '<div class="yuezhao-article">' + articleHtml + statementHtml + '</div>',
+    searchText: nodes.map(text).join(' ').replace(/\s+/g, ' ').trim(),
+    usedMedia
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { articleOutline, renderArticle }
