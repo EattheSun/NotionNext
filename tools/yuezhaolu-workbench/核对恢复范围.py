@@ -3,6 +3,8 @@ import argparse
 import hashlib
 import json
 import re
+import sqlite3
+from contextlib import closing
 from html.parser import HTMLParser
 from xml.etree import ElementTree
 from pathlib import Path
@@ -82,11 +84,25 @@ def check_outputs(bundle, manifest, records):
     return issues
 
 
+def check_current_permissions(database, records):
+    from local_server import publication_fields
+
+    with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute('BEGIN')
+        rows = db.execute('SELECT articles.*, historicalUrl FROM articles LEFT JOIN historical_routes USING(id)')
+        live = {row['id'] for row in rows if publication_fields(db, row)['publicationStatus'] == 'live'}
+    packaged = {record['workId'] for record in records}
+    return ([f'包中作品已无公开授权：{work}' for work in sorted(packaged - live)]
+            + [f'包中缺少当前上线作品：{work}' for work in sorted(live - packaged)])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scope", type=Path, help="拟恢复范围 JSON")
     parser.add_argument("bundle", type=Path, help="隔离包目录")
     parser.add_argument("--receipt", type=Path, help="对照同一候选已归档的实机验收清单，核查正文摘要")
+    parser.add_argument("--current-workbench", type=Path, help="切换或回退前，以只读方式比对当前工作台的公开授权")
     args = parser.parse_args()
     scope = json.loads(args.scope.read_text())
     manifest = json.loads((args.bundle / "manifest.json").read_text())
@@ -97,6 +113,8 @@ def main():
     actual = [dict(workId=r["workId"], canonicalPath=r["href"], aliases=r["aliases"]) for r in records]
     issues.extend("正文索引：" + issue for issue in compare(scope["works"], actual))
     issues.extend(check_outputs(args.bundle, manifest, records))
+    if args.current_workbench:
+        issues.extend(check_current_permissions(args.current_workbench, records))
     if args.receipt:
         receipt = json.loads(args.receipt.read_text())
         if receipt["releaseId"] != manifest["releaseId"]:
@@ -107,7 +125,7 @@ def main():
             issues.append("正文内容与已归档版本不符")
     if issues:
         parser.exit(1, "\n".join(issues) + "\n")
-    print(f"范围与网址相符，共 {len(actual)} 条。生产公开许可另行确认。")
+    print(f"范围与网址相符，共 {len(actual)} 条。部署时机按切换流程确认。")
 
 
 if __name__ == "__main__":
