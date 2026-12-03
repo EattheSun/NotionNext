@@ -20,20 +20,29 @@ function installPublication(bundle, runtime) {
   const style = readVerifiedFile(bundle, stylePath, manifest.themeSha256)
   const apiPath = path.join(runtime, 'lib/db/SiteDataApi.js')
   const api = fs.readFileSync(apiPath, 'utf8')
-  const siteInfoStart = api.indexOf("siteInfo:{title:'")
-  const siteInfoEnd = api.indexOf('\n}', siteInfoStart)
+  const entry = 'export async function fetchGlobalAllData()'
   const resolver = "p.slug===route || ['article/'+p.id,'article/'+p.id.replaceAll('-','')].includes(route)"
-  if (siteInfoStart < 0 || siteInfoEnd < 0 || !api.includes(resolver)) throw Error('HEO 候选接口与发布适配不匹配')
+  if (!api.includes(entry) || !api.includes(resolver)) throw Error('HEO 候选接口与发布适配不匹配')
 
   const site = manifest.site
-  const settings = { THEME: 'heo', TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, CUSTOM_MENU: true }
-  const siteInfo = { title: site.title, description: site.description, link: site.origin, icon: '/images/yuezhao/logo/favicon-256.png', pageCover: '/images/yuezhao/home-hero-bg-v1.png' }
-  const adapted = (api.slice(0, siteInfoStart) + 'siteInfo:' + JSON.stringify(siteInfo) + ',NOTION_CONFIG:' + JSON.stringify(settings) + '}' + api.slice(siteInfoEnd))
+  const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin }
+  const info = { title: site.title, description: site.description, link: site.origin }
+  const wrapper = `
+export async function fetchGlobalAllData(...args) {
+  const props = await fetchCandidateSiteData(...args)
+  return {
+    ...props,
+    siteInfo: { ...props.siteInfo, ...${JSON.stringify(info)} },
+    NOTION_CONFIG: { ...props.NOTION_CONFIG, ...${JSON.stringify(settings)} }
+  }
+}
+`
+  const adapted = api.replace(entry, 'async function fetchCandidateSiteData()')
     .replace(resolver, "p.slug===route || p.aliases?.includes('/'+route)")
     .replace("if(route==='about')", "if(!post && route==='about')")
   fs.mkdirSync(path.join(runtime, 'styles'), { recursive: true })
   fs.writeFileSync(path.join(runtime, stylePath), style)
-  fs.writeFileSync(apiPath, adapted)
+  fs.writeFileSync(apiPath, adapted + wrapper)
   for (const relative of ['lib/db/confirmed.json','public/rss/feed.xml','public/rss/atom.xml','public/rss/feed.json']) {
     fs.mkdirSync(path.dirname(path.join(runtime, relative)), { recursive: true })
     fs.copyFileSync(path.join(bundle, relative), path.join(runtime, relative))
