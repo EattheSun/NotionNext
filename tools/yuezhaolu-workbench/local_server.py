@@ -12,6 +12,7 @@ from functools import lru_cache
 import mimetypes
 import editable_document
 import site_release
+import site_navigation
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18763
@@ -33,6 +34,7 @@ def database():
 def initialize():
     with database() as db:
         site_release.initialize(db)
+        site_navigation.initialize(db)
         db.execute("CREATE TABLE IF NOT EXISTS site_settings_versions(version INTEGER PRIMARY KEY, values_json TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS articles(id TEXT PRIMARY KEY,title TEXT,body TEXT,status TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS revisions(version INTEGER PRIMARY KEY,id TEXT,title TEXT,body TEXT,status TEXT,saved_at TEXT DEFAULT CURRENT_TIMESTAMP)")
@@ -149,6 +151,9 @@ class Handler(BaseHTTPRequestHandler):
             title,body = escape(article['title']),escape(article['body'])
             page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'"><title>{title}</title><link rel="stylesheet" href="/HEO本地预览/黑金排版.css"><main class="yuezhao-article"><small>本机文稿快照</small><h1>{title}</h1><article></article></main><script src="/assets/marked/marked.umd.js"></script><script src="/HEO本地预览/article-layout.js"></script><script src="/snapshot.js"></script></html>"""
             return self.output(page.encode(),'text/html; charset=utf-8')
+        if path == '/api/site-navigation':
+            with database() as db:
+                return self.output(json.dumps(site_navigation.read(db), ensure_ascii=False).encode())
         if path == '/api/site-release':
             with database() as db:
                 return self.output(json.dumps(site_release.latest_receipt(db), ensure_ascii=False).encode())
@@ -235,6 +240,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         if not self.allowed() or self.headers.get('Origin') not in (None,'http://'+self.headers['Host']): return self.send_error(403)
+        if self.path == '/api/site-navigation':
+            if self.headers.get('Origin') != 'http://' + self.headers['Host']:
+                return self.send_error(403)
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 524288:
+                    return self.send_error(413)
+                payload = json.loads(self.rfile.read(size))
+                with database() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    result = site_navigation.save(db, payload['version'], payload['items'])
+            except site_navigation.NavigationConflict as error:
+                return self.output(json.dumps({'error': str(error)}, ensure_ascii=False).encode(), code=409)
+            except (TypeError, KeyError, ValueError) as error:
+                message = str(error) if isinstance(error, site_navigation.NavigationError) else '菜单保存请求格式有误。'
+                return self.output(json.dumps({'error': message}, ensure_ascii=False).encode(), code=400)
+            return self.output(json.dumps(result, ensure_ascii=False).encode())
         if self.path == '/api/site-settings':
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:
                 return self.send_error(403)
