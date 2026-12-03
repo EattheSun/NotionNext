@@ -51,7 +51,7 @@ function feeds(records, site) {
   const xml = '<?xml version="1.0" encoding="UTF-8"?>'
   const rss = xml + '<rss version="2.0"><channel><title>' + escape(site.title) + '</title><link>' + absolute('/') + '</link><description>' + escape(site.description) + '</description>' +
     posts.map(post => '<item><title>' + escape(post.title) + '</title><link>' + absolute(post.href) + '</link><guid isPermaLink="false">' + escape(post.feedId) + '</guid><pubDate>' + new Date(post.publishDate).toUTCString() + '</pubDate><description>' + escape(feedBody(post)) + '</description></item>').join('') + '</channel></rss>'
-  const atom = xml + '<feed xmlns="http://www.w3.org/2005/Atom"><id>' + absolute('/') + '</id><title>' + escape(site.title) + '</title><updated>' + feedDate + '</updated><author><name>' + escape(site.author) + '</name></author>' +
+  const atom = xml + '<feed xmlns="http://www.w3.org/2005/Atom"><id>' + absolute('/') + '</id><title>' + escape(site.title) + '</title><updated>' + feedDate + '</updated><author><name>' + escape(site.author) + '</name>' + (site.contactEmail ? '<email>' + escape(site.contactEmail) + '</email>' : '') + '</author>' +
     posts.map(post => '<entry><id>' + escape(post.feedId) + '</id><title>' + escape(post.title) + '</title><updated>' + post.lastEditedDate + '</updated><link href="' + absolute(post.href) + '"/><content type="html">' + escape(feedBody(post)) + '</content></entry>').join('') + '</feed>'
   const json = { version: 'https://jsonfeed.org/version/1.1', title: site.title, home_page_url: absolute('/'), feed_url: absolute('/rss/feed.json'),
     items: posts.map(post => ({ id: post.feedId, url: absolute(post.href), title: post.title, date_published: post.publishDate, date_modified: post.lastEditedDate, content_html: feedBody(post) })) }
@@ -88,7 +88,12 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
     }
   }
   if (beiAnGongAn && !/[0-9]+号?$/.test(beiAnGongAn)) throw Error('公安备案号格式无效')
-  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn }
+  const contactEmail = input.site.contactEmail ?? undefined
+  if (contactEmail !== undefined && (typeof contactEmail !== 'string' || contactEmail.length > 254 ||
+    (contactEmail && !/^[a-zA-Z0-9.!#$%&'*+\/=?^_\x60{|}~-]{1,64}@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(contactEmail)))) {
+    throw Error('公开联系邮箱无效')
+  }
+  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn, contactEmail }
   if (Object.hasOwn(input.site, 'navigationItems')) {
     if (!Array.isArray(layout.navigation)) throw Error('网站菜单无效')
     site.navigation = layout.navigation

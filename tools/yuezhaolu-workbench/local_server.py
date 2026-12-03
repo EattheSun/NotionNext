@@ -21,10 +21,10 @@ from article_statement import statement_html, strip_statement
 
 SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true",
                  "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false", "POSTS_PER_PAGE": "12", "POSTS_SORT_BY": "manual",
-                 "BEI_AN": "粤ICP备2026195796号-2", "BEI_AN_LINK": "https://beian.miit.gov.cn/", "BEI_AN_GONGAN": ""}
+                 "BEI_AN": "粤ICP备2026195796号-2", "BEI_AN_LINK": "https://beian.miit.gov.cn/", "BEI_AN_GONGAN": "", "CONTACT_EMAIL": ""}
 SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5,
                "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5, "POSTS_PER_PAGE": 16, "POSTS_SORT_BY": 6,
-               "BEI_AN": 120, "BEI_AN_LINK": 2048, "BEI_AN_GONGAN": 120}
+               "BEI_AN": 120, "BEI_AN_LINK": 2048, "BEI_AN_GONGAN": 120, "CONTACT_EMAIL": 254}
 
 def site_settings(db):
     row = db.execute("SELECT version, values_json FROM site_settings_versions ORDER BY version DESC LIMIT 1").fetchone()
@@ -290,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
                 clean = {key: value.strip() for key, value in values.items()}
                 for key, value in clean.items():
-                    if not value and key not in ("HEO_HERO_RECOMMEND_POST_TAG", "BEI_AN", "BEI_AN_LINK", "BEI_AN_GONGAN"):
+                    if not value and key not in ("HEO_HERO_RECOMMEND_POST_TAG", "BEI_AN", "BEI_AN_LINK", "BEI_AN_GONGAN", "CONTACT_EMAIL"):
                         raise ValueError
                     if key in ("HEO_POST_LIST_COVER", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME") and value not in ("true", "false"):
                         raise ValueError
@@ -307,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                         if link.port is not None and link.port == 0:
                             raise ValueError
                     if key == "BEI_AN_GONGAN" and value and not re.search(r"[0-9]+号?$", value):
+                        raise ValueError
+                    if key == "CONTACT_EMAIL" and value and not re.fullmatch(r"[a-zA-Z0-9.!#$%&'*+/=?^_\x60{|}~-]{1,64}@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*", value):
                         raise ValueError
             except (TypeError, AttributeError, KeyError, ValueError):
                 return self.send_error(400)

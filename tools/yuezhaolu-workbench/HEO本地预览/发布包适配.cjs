@@ -6,6 +6,7 @@ const { navigationComponentChanges } = require('./导航组件适配.cjs')
 const { installHeroSettings } = require('./推荐设置适配.cjs')
 const { installPagination } = require('./列表分页适配.cjs')
 const { installRegistrationFooter } = require('./备案页脚适配.cjs')
+const { installContactEmail } = require('./联系邮箱适配.cjs')
 const { renderMachineIndex } = require('./机器读取入口.cjs')
 
 function readVerifiedFile(bundle, relative, expected) {
@@ -39,7 +40,8 @@ function installPublication(bundle, runtime) {
     HEO_HERO_RECOMMEND_POST_TAG: site.heroRecommendTag ?? '推荐',
     HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false),
     POSTS_PER_PAGE: site.postsPerPage ?? 12, POSTS_SORT_BY: site.postsSortBy ?? 'manual', BEI_AN: site.beiAn ?? undefined,
-    BEI_AN_LINK: site.beiAnLink ?? undefined, BEI_AN_GONGAN: site.beiAnGongAn ?? undefined }
+    BEI_AN_LINK: site.beiAnLink ?? undefined, BEI_AN_GONGAN: site.beiAnGongAn ?? undefined,
+    CONTACT_EMAIL: typeof site.contactEmail === 'string' ? Buffer.from(site.contactEmail, 'utf8').toString('base64') : undefined }
   const info = { title: site.title, description: site.description, link: site.origin }
   const navigation = site.navigation
   if (navigation !== undefined && !Array.isArray(navigation)) throw Error('发布包菜单格式无效')
@@ -68,6 +70,7 @@ export async function fetchGlobalAllData(...args) {
   installHeroSettings(runtime)
   installPagination(runtime)
   installRegistrationFooter(runtime)
+  installContactEmail(runtime)
   for (const [filename, content] of menuFiles) fs.writeFileSync(filename, content)
   for (const relative of ['lib/db/confirmed.json','public/rss/feed.xml','public/rss/atom.xml','public/rss/feed.json']) {
     fs.mkdirSync(path.dirname(path.join(runtime, relative)), { recursive: true })
