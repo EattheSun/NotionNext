@@ -23,7 +23,7 @@ export async function fetchGlobalAllData(...args) {
       ...orderWebsiteLists(props, POSTS_SORT_BY, articleOrder),
       siteInfo: { ...props.siteInfo, title: TITLE, description: DESCRIPTION },
       ...(hasNavigation ? { customMenu: navigation } : {}),
-      NOTION_CONFIG: { ...props.NOTION_CONFIG, TITLE, DESCRIPTION, AUTHOR, ...cover, ...recommendation, ...registration, ...contact, POSTS_PER_PAGE: Number(POSTS_PER_PAGE ?? 12), POSTS_SORT_BY: POSTS_SORT_BY ?? "manual", ...(hasNavigation ? { CUSTOM_MENU: true } : {}) }
+      NOTION_CONFIG: { ...props.NOTION_CONFIG, CUSTOM_RIGHT_CLICK_CONTEXT_MENU: values.CUSTOM_RIGHT_CLICK_CONTEXT_MENU === "true", TITLE, DESCRIPTION, AUTHOR, ...cover, ...recommendation, ...registration, ...contact, POSTS_PER_PAGE: Number(POSTS_PER_PAGE ?? 12), POSTS_SORT_BY: POSTS_SORT_BY ?? "manual", ...(hasNavigation ? { CUSTOM_MENU: true } : {}) }
     }
   } catch {
     return props

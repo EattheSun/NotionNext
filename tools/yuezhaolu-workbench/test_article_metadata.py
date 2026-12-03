@@ -41,10 +41,10 @@ class MetadataTest(unittest.TestCase):
                 with server.HTTPServer(('127.0.0.1', 0), server.Handler) as httpd, patch.object(server, 'PORT', httpd.server_port):
                     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
                     thread.start()
-                    def request(method, data=None, key=work):
+                    def request(method, data=None, key=work, path=None):
                         conn = http.client.HTTPConnection('127.0.0.1', httpd.server_port, timeout=5)
                         try:
-                            path = '/api/article-metadata/'+key if key else '/api/articles'
+                            path = path or ('/api/article-metadata/'+key if key else '/api/articles')
                             conn.request(method, path, json.dumps(data) if data else None,
                                          {'Origin': 'http://127.0.0.1:'+str(httpd.server_port)})
                             response = conn.getresponse()
@@ -52,11 +52,13 @@ class MetadataTest(unittest.TestCase):
                         finally:
                             conn.close()
 
-                    def generate():
+                    def generate(menu_enabled=False):
                         with server.database() as db:
                             receipt = release.generate(db, root, server.site_settings(db), server.publication_fields,
                                                        server.freeze_preview, candidate=candidate, output=root/'output')
                         path = root/'output'/receipt['releaseId']/'lib/db/confirmed.json'
+                        manifest = json.loads((root/'output'/receipt['releaseId']/'manifest.json').read_text())
+                        self.assertIs(manifest['site']['customRightClickMenu'], menu_enabled)
                         records = json.loads(path.read_text())
                         self.assertEqual([r['workId'] for r in records], [work])
                         self.assertEqual(records[0]['href'], '/test/read')
@@ -90,7 +92,19 @@ class MetadataTest(unittest.TestCase):
                         self.assertEqual(saved['title'], '官网专用标题')
                         self.assertEqual(saved['category'], '新分类')
                         self.assertEqual(request('PUT', dict(category='', version=saved['version'], summary='', tags=[]))[0], 200)
-                        cleared = generate()
+                        settings_path = '/api/site-settings'
+                        _, settings = request('GET', path=settings_path)
+                        name = 'CUSTOM_RIGHT_CLICK_CONTEXT_MENU'
+                        self.assertEqual(settings['values'][name], 'false')
+                        settings['values'][name] = 'invalid'
+                        self.assertEqual(request('PUT', settings, path=settings_path)[0], 400)
+                        settings['values'][name] = 'true'
+                        code, settings = request('PUT', settings, path=settings_path)
+                        self.assertEqual(code, 200)
+                        del settings['values'][name]
+                        _, persisted = request('PUT', settings, path=settings_path)
+                        self.assertEqual(persisted['values'][name], 'true')
+                        cleared = generate(menu_enabled=True)
                         self.assertEqual(cleared['category'], '')
                         self.assertEqual((cleared['summary'], cleared['tags']), ('', []))
                     finally:

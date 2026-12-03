@@ -88,12 +88,14 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
     }
   }
   if (beiAnGongAn && !/[0-9]+号?$/.test(beiAnGongAn)) throw Error('公安备案号格式无效')
+  const customRightClickMenu = input.site.customRightClickMenu ?? false
+  if (typeof customRightClickMenu !== 'boolean') throw Error('官网右键菜单设置无效')
   const contactEmail = input.site.contactEmail ?? undefined
   if (contactEmail !== undefined && (typeof contactEmail !== 'string' || contactEmail.length > 254 ||
     (contactEmail && !/^[a-zA-Z0-9.!#$%&'*+\/=?^_\x60{|}~-]{1,64}@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(contactEmail)))) {
     throw Error('公开联系邮箱无效')
   }
-  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn, contactEmail }
+  const site = { origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn, contactEmail, customRightClickMenu }
   if (Object.hasOwn(input.site, 'navigationItems')) {
     if (!Array.isArray(layout.navigation)) throw Error('网站菜单无效')
     site.navigation = layout.navigation

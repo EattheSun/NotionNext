@@ -163,6 +163,7 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
                      postsPerPage=int(site.get('POSTS_PER_PAGE', '12')),
                      postsSortBy=site.get('POSTS_SORT_BY', 'manual'),
                      beiAn=site.get('BEI_AN'), beiAnLink=site.get('BEI_AN_LINK'), beiAnGongAn=site.get('BEI_AN_GONGAN'),
+                     customRightClickMenu=site.get('CUSTOM_RIGHT_CLICK_CONTEXT_MENU', 'false') == 'true',
                      contactEmail=site.get('CONTACT_EMAIL'),
                      navigationItems=site_navigation.read(db)['items']),
         'items': [],
