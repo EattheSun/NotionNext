@@ -41,7 +41,10 @@ def current_article_metadata(db, article_id):
 
 
 def saved_metadata_options(db):
-    categories, tags = set(), set()
+    catalog = ROOT / '90-工作计划' / 'Notion恢复-分类标签选项.json'
+    source = json.loads(catalog.read_text(encoding='utf-8')) if catalog.is_file() else {}
+    categories = {option['name'] for option in source.get('category', [])}
+    tags = {option['name'] for option in source.get('tags', [])}
     for category, encoded_tags in db.execute("SELECT DISTINCT category,tags FROM article_metadata_versions"):
         if category:
             categories.add(category)
