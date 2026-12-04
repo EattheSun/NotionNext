@@ -52,6 +52,15 @@ class MetadataTest(unittest.TestCase):
                         finally:
                             conn.close()
 
+                    with server.database() as db:
+                        db.execute('INSERT INTO restricted_articles VALUES(?)', (hidden,))
+                    self.assertEqual(request('PUT', {'status': 'live'}, path='/api/publication/'+hidden)[0], 403)
+                    with server.database() as db:
+                        db.execute('INSERT INTO restricted_articles VALUES(?)', (work,))
+                        with self.assertRaisesRegex(release.ReleaseError, '设有密码'):
+                            release.generate(db, root, {}, server.publication_fields, server.freeze_preview, candidate=candidate)
+                        db.execute('DELETE FROM restricted_articles WHERE id=?', (work,))
+
                     def generate(menu_enabled=False, notice=""):
                         with server.database() as db:
                             receipt = release.generate(db, root, server.site_settings(db), server.publication_fields,

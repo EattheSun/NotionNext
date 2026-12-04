@@ -20,7 +20,12 @@ class ReleaseError(ValueError):
     """可在工作台直接显示的问题。"""
 
 
+def restricted_work_ids(db):
+    return {row[0] for row in db.execute('SELECT id FROM restricted_articles')}
+
+
 def initialize(db):
+    db.execute("CREATE TABLE IF NOT EXISTS restricted_articles(id TEXT PRIMARY KEY)")
     db.execute("""CREATE TABLE IF NOT EXISTS article_metadata_versions(
         version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL, category TEXT, website_title TEXT)""")
     if "category" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
@@ -149,6 +154,8 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
         ORDER BY position IS NULL, position, articles.rowid
     """).fetchall()
     selected = [article for article in articles if get_publication(db, article)['publicationStatus'] == 'live']
+    if restricted_work_ids(db).intersection(article['id'] for article in selected):
+        raise ReleaseError("上线清单包含原库设有密码的文章，请先将受限稿移出公开清单。")
     previous = latest_receipt(db)
     if not selected and not previous and not allow_empty_preview:
         raise ReleaseError("还没有设为上线的文章。请先选定首批文章，再生成隔离版。")

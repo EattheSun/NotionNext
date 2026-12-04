@@ -437,6 +437,8 @@ class Handler(BaseHTTPRequestHandler):
                 editable_document.synchronize(db,ROOT)
                 article = db.execute("SELECT articles.*, historicalUrl FROM articles LEFT JOIN historical_routes USING(id) WHERE articles.id=?",(publication[1],)).fetchone()
                 if not article: return self.send_error(404)
+                if status == "live" and publication[1] in site_release.restricted_work_ids(db):
+                    return self.send_error(403)
                 db.execute("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,?,?,?,3)",
                            (publication[1],status,'',article_digest(article, db)))
                 fields = publication_fields(db,article)
