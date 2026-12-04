@@ -1,0 +1,16 @@
+如果你使用 RSS 阅读器，可以复制下面的地址添加订阅：
+
+https://yuezhaolu.com/rss/feed.xml
+
+RSS 不是邮件订阅。它不会把文章发到邮箱，而是让你的阅读器自动接收月昭录的新文章。
+
+你可以使用这些 RSS 阅读器：
+
+- Folo
+- Feedly
+- Inoreader
+- Reeder
+- NetNewsWire
+- Readwise Reader
+
+在阅读器里选择添加订阅，然后粘贴上面的地址即可。

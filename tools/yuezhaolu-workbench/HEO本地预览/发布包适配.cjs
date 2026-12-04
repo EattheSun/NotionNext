@@ -73,7 +73,13 @@ export async function fetchGlobalAllData(...args) {
   }
 }
 `
-  const adapted = api.replace(entry, 'async function fetchCandidateSiteData()')
+  let pageApi = api
+  if (site.subscriptionHtml !== undefined) {
+    const placeholder = `'<article><h1>订阅月昭录</h1><a href="/rss/feed.xml">RSS 订阅</a></article>'`
+    if (!api.includes(placeholder)) throw Error('订阅页模板与候选不匹配')
+    pageApi = api.replace(placeholder, () => JSON.stringify('<article><h1>订阅月昭录</h1>' + site.subscriptionHtml + '</article>'))
+  }
+  const adapted = pageApi.replace(entry, 'async function fetchCandidateSiteData()')
     .replace(resolver, "p.slug===route || p.aliases?.includes('/'+route)")
     .replace("if(route==='about')", "if(!post && route==='about')")
   fs.mkdirSync(path.join(runtime, 'styles'), { recursive: true })

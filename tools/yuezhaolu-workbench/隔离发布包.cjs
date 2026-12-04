@@ -97,7 +97,14 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
   }
   const notice = input.site.notice ?? undefined
   if (notice !== undefined && (typeof notice !== 'string' || [...notice].length > 1000)) throw Error('官网公告无效')
-  const site = { notice, origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn, contactEmail, customRightClickMenu }
+  const subscriptionText = fs.readFileSync(path.join(__dirname, 'HEO本地预览/订阅说明.txt'), 'utf8').trim()
+  const subscriptionHtml = subscriptionText.split(/\n\s*\n/).map(block => {
+    if (block === origin.origin + '/rss/feed.xml') return '<p><a href="/rss/feed.xml">' + escape(block) + '</a></p>'
+    const lines = block.split('\n')
+    if (lines.every(line => line.startsWith('- '))) return '<ul>' + lines.map(line => '<li>' + escape(line.slice(2)) + '</li>').join('') + '</ul>'
+    return '<p>' + escape(block) + '</p>'
+  }).join('')
+  const site = { subscriptionHtml, notice, origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn, contactEmail, customRightClickMenu }
   if (Object.hasOwn(input.site, 'navigationItems')) {
     if (!Array.isArray(layout.navigation)) throw Error('网站菜单无效')
     site.navigation = layout.navigation
