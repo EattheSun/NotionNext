@@ -52,13 +52,14 @@ class MetadataTest(unittest.TestCase):
                         finally:
                             conn.close()
 
-                    def generate(menu_enabled=False):
+                    def generate(menu_enabled=False, notice=""):
                         with server.database() as db:
                             receipt = release.generate(db, root, server.site_settings(db), server.publication_fields,
                                                        server.freeze_preview, candidate=candidate, output=root/'output')
                         path = root/'output'/receipt['releaseId']/'lib/db/confirmed.json'
                         manifest = json.loads((root/'output'/receipt['releaseId']/'manifest.json').read_text())
                         self.assertIs(manifest['site']['customRightClickMenu'], menu_enabled)
+                        self.assertEqual(manifest['site']['notice'], notice)
                         records = json.loads(path.read_text())
                         self.assertEqual([r['workId'] for r in records], [work])
                         self.assertEqual(records[0]['href'], '/test/read')
@@ -111,7 +112,15 @@ class MetadataTest(unittest.TestCase):
                         del settings['values'][name]
                         _, persisted = request('PUT', settings, path=settings_path)
                         self.assertEqual(persisted['values'][name], 'true')
-                        cleared = generate(menu_enabled=True)
+                        notice = '欢迎来到测试站。\n这里写作。'
+                        persisted['values']['SITE_NOTICE'] = notice
+                        code, persisted = request('PUT', persisted, path=settings_path)
+                        self.assertEqual(code, 200)
+                        self.assertEqual(request('GET', path=settings_path)[1]['values']['SITE_NOTICE'], notice)
+                        cleared = generate(menu_enabled=True, notice=notice)
+                        persisted['values']['SITE_NOTICE'] = ''
+                        self.assertEqual(request('PUT', persisted, path=settings_path)[0], 200)
+                        generate(menu_enabled=True)
                         self.assertEqual(cleared['category'], '')
                         self.assertEqual((cleared['summary'], cleared['tags']), ('', []))
                     finally:

@@ -44,6 +44,16 @@ function installPublication(bundle, runtime) {
     BEI_AN_LINK: site.beiAnLink ?? undefined, BEI_AN_GONGAN: site.beiAnGongAn ?? undefined,
     CUSTOM_RIGHT_CLICK_CONTEXT_MENU: site.customRightClickMenu === true,
     CONTACT_EMAIL: typeof site.contactEmail === 'string' ? Buffer.from(site.contactEmail, 'utf8').toString('base64') : undefined }
+  if (site.notice !== undefined) {
+    const noticePath = path.join(runtime, 'themes/heo/components/Announcement.js')
+    const component = fs.readFileSync(noticePath, 'utf8')
+    const blockMap = '  if (post?.blockMap) {'
+    if (!component.includes(blockMap)) throw Error('HEO 候选公告组件不兼容')
+    fs.writeFileSync(noticePath, component.replace(blockMap, `  if (typeof post?.plainText === 'string') {
+    return <div id='announcement-content' style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{post.plainText}</div>
+  }
+${blockMap}`))
+  }
   const info = { title: site.title, description: site.description, link: site.origin }
   const navigation = site.navigation
   if (navigation !== undefined && !Array.isArray(navigation)) throw Error('发布包菜单格式无效')
@@ -57,6 +67,7 @@ export async function fetchGlobalAllData(...args) {
   return {
     ...orderWebsiteLists(props, ${JSON.stringify(settings.POSTS_SORT_BY)}),
     siteInfo: { ...props.siteInfo, ...${JSON.stringify(info)} },
+    ${site.notice === undefined ? '' : 'notice: ' + JSON.stringify(site.notice ? { plainText: site.notice } : null) + ','}
     ${navigation === undefined ? '' : 'customMenu: ' + JSON.stringify(navigation) + ','}
     NOTION_CONFIG: { ...props.NOTION_CONFIG, ...${JSON.stringify(settings)} }
   }

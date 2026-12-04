@@ -164,7 +164,7 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
                      postsSortBy=site.get('POSTS_SORT_BY', 'manual'),
                      beiAn=site.get('BEI_AN'), beiAnLink=site.get('BEI_AN_LINK'), beiAnGongAn=site.get('BEI_AN_GONGAN'),
                      customRightClickMenu=site.get('CUSTOM_RIGHT_CLICK_CONTEXT_MENU', 'false') == 'true',
-                     contactEmail=site.get('CONTACT_EMAIL'),
+                     contactEmail=site.get('CONTACT_EMAIL'), notice=site.get('SITE_NOTICE'),
                      navigationItems=site_navigation.read(db)['items']),
         'items': [],
     }
