@@ -9,6 +9,10 @@
  const localAsset=/^\/90-工作计划\/Notion恢复-附件原件\/[a-f0-9]{64}\.(png|pdf)$/;
  function append(node,parent){
   if(node.nodeType===3){parent.append(node.textContent);return}
+  if(['callout','column','columns','toggle','span','b','synced-block-reference','unknown','bookmark'].includes(node.localName)){
+   for(const item of node.childNodes)append(item,parent);
+   return;
+  }
   if(!allowed.has(node.localName))return;
   const child=document.createElement(node.localName);
   if(node.localName==='img'){
