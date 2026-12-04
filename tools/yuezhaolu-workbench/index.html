@@ -2,9 +2,10 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#292e27;font:15px/1.6 system-ui,sans-serif}header,main{max-width:1170px;margin:auto;padding:22px 4%}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c6c9bc}b,h1,h2,h3,summary{font-family:Georgia,"Songti SC","Noto Serif CJK SC",serif}header b{font-size:26px;letter-spacing:4px}button,.button,select,input,textarea{font:inherit;color:inherit;border:1px solid #aeb6a7;background:#fffefa;padding:7px 12px;border-radius:5px}button,.button,summary{cursor:pointer}button:hover,.button:hover{background:#e5ebdf}h1{font-size:clamp(38px,6vw,68px);font-weight:500;letter-spacing:-2px;line-height:1.15;margin:30px 0}nav,.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{margin-bottom:24px}nav input{flex:1;min-width:170px}section{display:grid;grid-template-columns:minmax(230px,33%) 1fr;gap:28px}aside{max-height:75vh;overflow:auto}.item{display:block;width:100%;text-align:left;background:none;border:0;border-radius:0;border-top:1px solid #cbd0c4;padding:14px}.item.active{background:#e4ebdd;border-left:3px solid #425c41}.item strong{display:block;font-size:17px}small{color:#53644f}article{min-width:0;background:#fffefa;border:1px solid #d7d9ce;border-radius:8px;padding:clamp(16px,4vw,42px)}h2{font-size:clamp(25px,4vw,38px);line-height:1.35;margin:8px 0 20px}h3{font-size:21px;margin:22px 0 8px}details{border-top:1px solid #d7d9ce;padding:12px 0}summary{font-size:19px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.9 Georgia,"Songti SC",serif}img{max-width:100%;display:block;margin:10px auto}label{display:block}form label{margin:10px 0}form input,form textarea,form select{display:block;width:100%}textarea{min-height:100px}.primary{background:#344f3d;color:white}.primary:hover{background:#253e2d}dialog{width:min(520px,95vw);max-height:90vh;border:1px solid #aeb6a7;border-radius:9px;padding:24px}dialog::backdrop{background:#18251966}a{color:#35583c}#feedback{color:#344f3d} @media(max-width:700px){section{grid-template-columns:1fr;gap:14px}aside{max-height:34vh}header{align-items:flex-start}header .actions{font-size:13px}main{padding:12px}h1{margin:16px 0}article{padding:18px}}
 .sections{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.sections [aria-pressed=true]{background:#354c3c;color:white}[hidden]{display:none!important}.sortRow{display:flex;align-items:center;touch-action:none;user-select:none}.sortRow .item{cursor:grab}.sortGrip{touch-action:none;cursor:grab;min-width:44px;min-height:44px}.sortOver{outline:2px solid #526951;outline-offset:-2px}.publicationBadge{display:inline-block;font-size:.8rem;padding:1px 7px;background:#e6ecdf;border-radius:4px}.publicationBadge{display:inline-flex;align-items:center;gap:5px;margin:5px 5px 2px 0;padding:2px 9px;border-radius:99px;background:#edeef0;color:#414855;font:600 12px/1.65 system-ui}.publicationBadge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.publicationBadge.previous,.publicationBadge.live{color:#176346;background:#def3e8}.publicationBadge.feed{color:#245c8a;background:#e0effb}.publicationBadge.hidden{color:#674190;background:#f0e5fb}.publicationBadge.unverified{color:#805600;background:#fcf0c9}.publicationBadge.offline{color:#783942;background:#f3e2e7}.publicationBadge.broken{color:#903e1b;background:#ffebdf}button.publicationBadge{cursor:pointer;white-space:nowrap;margin-inline:6px}button.publicationBadge:hover{text-decoration:underline}#navigationDialog{width:min(58rem,90vw);max-height:85vh}#navigationFields{border:0;padding:0}.navEntry{display:grid;grid-template-columns:1fr 1.6fr 1fr auto auto;align-items:end;gap:.65rem;padding:.6rem 0;border-bottom:1px solid #ddd}.navEntry label{display:grid;gap:.25rem;min-width:0}.navEntry input,.navEntry select{max-width:100%;min-width:0}.navEntry .navEnabled{display:flex;align-items:center}.navEntry input[type=checkbox]{width:auto}.navEntry button{padding:.3em .6em}@media(max-width:650px){.navEntry{grid-template-columns:1fr 1fr}.navEntry label:nth-child(2){grid-column:1/-1;grid-row:2}}
+.articleGroups{display:grid;gap:12px}.articleGroup{border:1px solid #d9dbd0;border-radius:8px;padding:10px}.articleGroup h3{font-size:15px;margin:0 0 6px}.articleGroup .item{white-space:normal}.articleGroup .item p{font-size:13px;margin:5px 0 0;color:inherit}
 </style>
 <header><b>月昭录</b><div class="actions"><button id="backup">导出登记</button><label class="button">导入登记<input hidden type="file" id="restore" accept=".json"></label></div></header>
-<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input id="query" placeholder="搜索标题与正文" aria-label="搜索标题与正文"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><small id="count"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
+<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input id="query" placeholder="搜索标题与正文" aria-label="搜索标题与正文"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><small id="count"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
 <dialog id="navigationDialog" aria-labelledby="navHeading"><h2 id="navHeading">官网导航菜单</h2>
 <form id="navigationForm"><fieldset id="navigationFields"><div id="navigationRows"></div><button type="button" id="addNavigation">添加菜单项</button></fieldset>
 <p role="status" id="navigationStatus"></p><div class="actions"><button type="submit" id="saveNavigation">保存菜单</button><button type="button" id="closeNavigation">关闭</button></div></form></dialog>
@@ -170,6 +171,7 @@ for(const [code,label] of Object.entries(publicationLabels)) $('stateFilter').ad
 $('stateFilter').onchange=render;
 $('siteCategory').onchange=render;
 $('siteTag').onchange=render;
+$('siteLayout').onchange=render;
 
 function websiteFilter(id, label, options){
   const select=$(id);
@@ -285,11 +287,50 @@ for(const button of document.querySelectorAll('[data-view]')) button.onclick=()=
   refreshSources();render();
 };
 refreshSources();
-function render(){$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,title:a.sourceTitle??a.title,source:'本地官网文章'})))  : works.filter(inView);
+function renderArticleList(found){
+  const list=$('list');
+  const layout=view==='site'?$('siteLayout').value:'list';
+  list.replaceChildren();
+  list.classList.toggle('articleGroups',layout!=='list');
+
+  function addArticle(w,parent){
+    const row=el('div',null,parent);
+    const button=el('button',null,row);
+    if(view==='site' && layout==='list' && SiteOrder.items) SiteOrder.attach(row,w.id,w.title);
+    button.className='item'+(w.id===selected?' active':'');
+    el('small',w.category||w.source,button);
+    el('strong',w.title,button);
+    if(layout==='gallery' && w.summary) el('p',w.summary,button);
+    button.onclick=()=>{selected=w.id;render()};
+    if(view==='site') publicationBadge(w,row,()=>{selected=w.id;render();showPublicationEditor()});
+  }
+
+  if(layout==='list'){
+    for(const work of found) addArticle(work,list);
+    return;
+  }
+  const groups=new Map();
+  for(const work of found){
+    const label=layout==='board'?publicationLabels[statusOf(work)]:work.category||'未分类';
+    if(!groups.has(label)) groups.set(label,[]);
+    groups.get(label).push(work);
+  }
+  const labels=layout==='board'?Object.values(publicationLabels):[...groups.keys()];
+  for(const label of labels){
+    const items=groups.get(label)||[];
+    if(!items.length && $('stateFilter').value) continue;
+    const group=el('div',null,list);
+    group.className='articleGroup';
+    el('h3',label+' · '+items.length,group);
+    for(const work of items) addArticle(work,group);
+  }
+}
+
+function render(){$('siteLayout').hidden=view!=='site';$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,title:a.sourceTitle??a.title,source:'本地官网文章'})))  : works.filter(inView);
 const category=websiteFilter('siteCategory','全部分类',view==='site'?candidates.map(w=>w.category):[]);
 const tag=websiteFilter('siteTag','全部标签',view==='site'?candidates.flatMap(w=>Array.isArray(w.tags)?w.tags:[]):[]);
 const found=candidates.filter(w=>(!category||w.category===category)&&(!tag||Array.isArray(w.tags)&&w.tags.includes(tag))&&(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&(w.title+' '+w.body).toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
-$('count').textContent=found.length+' 篇作品';$('list').replaceChildren();for(const w of found){const row=el('div',null,$('list'));const b=el('button',null,row);if(view==='site' && SiteOrder.items) SiteOrder.attach(row,w.id,w.title);b.className='item'+(w.id===selected?' active':'');el('small',w.category||w.source,b);el('strong',w.title,b);b.onclick=()=>{selected=w.id;render()};if(view==='site')publicationBadge(w,row,()=>{selected=w.id;render();showPublicationEditor()})}
+$('count').textContent=found.length+' 篇作品';renderArticleList(found);
 const d=$('detail');d.replaceChildren();const w=found.find(x=>x.id===selected);if(!w){el('p','没有找到符合条件的作品。',d);return}el('small',w.source+(w.date?' · '+w.date:' · 发布日期待核'),d);el('h2',w.title,d);
 const association=el('details',null,d);el('summary','作品标识与关联版本',association);
 el('small',w.id,association);

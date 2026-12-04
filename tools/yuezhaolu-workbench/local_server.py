@@ -218,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
                     work = works.get(row['id'], {})
                     inherited = {'category': work.get('category', ''), **baseline.get(work.get('notionId'), {})}
                     metadata = site_release.article_metadata(db, row['id'], inherited)
-                    row.update(category=metadata['category'], tags=metadata['tags'])
+                    row.update(category=metadata['category'], tags=metadata['tags'], summary=metadata['summary'])
                     row['sourceTitle'] = row['title']
                     row['title'] = website_title(db, row['id'], row['title'])
                     manifest = row.pop('previewManifest')

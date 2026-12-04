@@ -195,6 +195,10 @@ def local_records(database, identities, drafts):
         if "website_title" in columns:
             effective_title = """COALESCE((SELECT m.website_title FROM article_metadata_versions m
                 WHERE m.id=a.id ORDER BY m.version DESC LIMIT 1), a.title)"""
+        has_origins = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='notion_article_origins'"
+        ).fetchone()
+        imported = {r[0] for r in connection.execute("SELECT id FROM notion_article_origins")} if has_origins else set()
         rows = connection.execute(f"""
             SELECT a.id, {effective_title} AS title, a.body, h.historicalUrl, o.position,
                    e.status AS publication_status, e.rule_version
@@ -209,7 +213,7 @@ def local_records(database, identities, drafts):
     records = []
     for row in rows:
         work = _id(row['id'])
-        mapped_page = by_work.get(work, {}).get('notionPageId')
+        mapped_page = work if work in imported else by_work.get(work, {}).get('notionPageId')
         historical = urlsplit(row['historicalUrl'] or '')
         historical_page = None
         if historical.scheme == 'https' and historical.netloc == 'yuezhaolu.com' and historical.path.startswith('/article/'):
