@@ -235,6 +235,15 @@ class Handler(BaseHTTPRequestHandler):
                     if (match := re.fullmatch(r"https://yuezhaolu\.com/article/(" + editable_document.UUID + r")", row['historicalUrl'] or ""))
                 ]
                 return self.output(json.dumps(config, ensure_ascii=False).encode())
+        if path == '/api/notion-config':
+            catalog = ROOT / '90-工作计划' / 'Notion恢复-配置表快照.json'
+            if not catalog.is_file(): return self.send_error(404)
+            rows = json.loads(catalog.read_text(encoding='utf-8'))['items']
+            def plain(value):
+                return value.removeprefix('<code>').removesuffix('</code>').replace(r'\_', '_')
+            options = [dict(name=plain(row['配置名']), enabled=row['启用'] == '__YES__',
+                            value=plain(row['配置值'])) for row in rows if row['配置名'].strip()]
+            return self.output(json.dumps(options, ensure_ascii=False).encode())
         if path == '/api/site-settings':
             with database() as db:
                 return self.output(json.dumps(site_settings(db), ensure_ascii=False).encode())

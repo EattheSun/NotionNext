@@ -28,6 +28,7 @@
 <label>官网公告<textarea name="SITE_NOTICE" maxlength="1000" rows="3" placeholder="显示在作者信息卡，留空隐藏"></textarea></label>
 <label>公开联系邮箱<input name="CONTACT_EMAIL" type="email" maxlength="254" autocomplete="off" aria-describedby="siteContactEmailHelp"></label>
 <small id="siteContactEmailHelp">填写后显示在官网页脚和 Atom 订阅，清空后隐藏。</small>
+<details id="originalConfig"><summary>查看原 Notion 配置</summary><div id="originalConfigRows"></div></details>
 <p id="siteSettingsStatus" role="status"></p>
 <button type="submit">保存设置</button>
 <a class="button" href="http://127.0.0.1:3299/" target="_blank" rel="noopener">预览首页</a>
@@ -91,6 +92,23 @@ $('buildSiteRelease').onclick=async event=>{
 const settingsForm=$('siteSettingsForm');
 const settingsStatus=$('siteSettingsStatus');
 const settingsSave=settingsForm.querySelector('[type="submit"]');
+$('originalConfig').ontoggle=async function(){
+  if(!this.open)return;
+  const list=$('originalConfigRows');
+  list.textContent='正在读取…';
+  try{
+    const response=await fetch('/api/notion-config');
+    if(!response.ok)throw Error();
+    const rows=await response.json();
+    list.replaceChildren();
+    for(const row of rows){
+      const item=el('details',null,list);
+      el('summary',row.name+' · '+(row.enabled?'已启用':'已停用'),item);
+      const value=el('pre',row.value||'（空值）',item);
+      value.style.whiteSpace='pre-wrap';value.style.overflowWrap='anywhere';
+    }
+  }catch{list.textContent='原配置快照读取失败，请收起后重试。';}
+};
 let settingsVersion;
 async function loadSiteSettings(){
   settingsSave.disabled=true;
