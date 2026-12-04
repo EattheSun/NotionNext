@@ -62,6 +62,26 @@ def _candidate(root):
 def _metadata(root, candidate):
     works = json.loads((root / "data.js").read_text().split("=", 1)[1].strip().rstrip(";"))
     baseline = json.loads((candidate / "lib/db/confirmed.json").read_text())
+    snapshot = root / "90-工作计划/Notion恢复-现行字段快照.json"
+    if snapshot.is_file():
+        fields = json.loads(snapshot.read_text())
+        if fields.get("complete"):
+            by_page = {item["notionPageId"].replace("-", ""): item for item in fields["items"]}
+            existing = {row["id"] for row in baseline}
+            for work in works:
+                page_id = work.get("notionId")
+                if page_id and page_id not in existing and page_id.replace("-", "") in by_page:
+                    baseline.append({"id": page_id})
+                    existing.add(page_id)
+            for row in baseline:
+                source = by_page.get(row["id"].replace("-", ""))
+                if not source:
+                    continue
+                if not row.get("summary") and source.get("summary"):
+                    row["summary"] = re.sub(r"<br\s*/?>", "\n", source["summary"], flags=re.I)
+                if not row.get("tags") and source.get("tags"):
+                    tags = source["tags"]
+                    row["tags"] = json.loads(tags) if isinstance(tags, str) else tags
     feed = json.loads((candidate / "public/rss/feed.json").read_text())
     feed_ids = {}
     for item in feed['items']:
