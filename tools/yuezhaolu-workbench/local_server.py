@@ -57,6 +57,27 @@ def website_title(db, article_id, original):
     return row[0] if row and row[0] is not None else original
 
 
+def localize_notion_attachments(body):
+    if 'notion-file-block://' not in body:
+        return body
+    folder = ROOT / '90-工作计划' / 'Notion恢复-附件原件'
+    catalog = folder / '附件核对.json'
+    if not catalog.is_file():
+        return body
+    assets = {row['reference']: row['file'] for row in json.loads(catalog.read_text())}
+
+    def replace(match):
+        filename = assets.get(match[2], '')
+        if not re.fullmatch(r'[a-f0-9]{64}\.(?:png|pdf)', filename) or not (folder / filename).is_file():
+            return match[0]
+        url = '/90-工作计划/Notion恢复-附件原件/' + filename
+        if filename.endswith('.png'):
+            return '<img src="' + url + '" alt="文章配图">'
+        return '<a href="' + url + '">打开 PDF 附件</a>'
+
+    return re.sub(r'<(image|file|pdf) source="(notion-file-block://[^"]+)"\s*/>', replace, body)
+
+
 def database():
     db = sqlite3.connect(ROOT / "官网文章.sqlite3")
     db.row_factory = sqlite3.Row
@@ -187,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
             if preview[3] == 'layout.json':
                 manifest = json.loads(row['manifest'])
                 for item in manifest['articles']:
-                    item['body'] = strip_statement(item['body'])
+                    item['body'] = localize_notion_attachments(strip_statement(item['body']))
                 manifest['statementHtml'] = statement_html("moon", inline=False)
                 return self.output(json.dumps(manifest, ensure_ascii=False).encode())
             article = json.loads(row['manifest'])['articles'][0]
