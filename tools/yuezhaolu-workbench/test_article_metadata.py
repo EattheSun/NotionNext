@@ -72,7 +72,12 @@ class MetadataTest(unittest.TestCase):
                         self.assertEqual(code, 200)
                         self.assertEqual(request('GET'), (200, saved))
                         self.assertEqual(request('PUT', edit)[0], 409)
+                        options_path = '/api/article-metadata-options'
+                        expected_options = dict(categories=['新分类'], tags=['专题'])
+                        self.assertEqual(request('GET', path=options_path), (200, expected_options))
                         self.assertEqual(request('PUT', edit, hidden)[0], 200)
+                        _, hidden_metadata = request('GET', key=hidden)
+                        self.assertEqual(request('PUT', dict(version=hidden_metadata['version'], summary='', category='', tags=[]), hidden)[0], 200)
                         listed = {r['id']:r for r in request('GET', key=None)[1]}
                         self.assertEqual(listed[work]['title'], '官网专用标题')
                         self.assertEqual(listed[work]['sourceTitle'], '示例')
@@ -93,6 +98,7 @@ class MetadataTest(unittest.TestCase):
                         self.assertEqual(saved['title'], '官网专用标题')
                         self.assertEqual(saved['category'], '新分类')
                         self.assertEqual(request('PUT', dict(category='', version=saved['version'], summary='', tags=[]))[0], 200)
+                        self.assertEqual(request('GET', path=options_path), (200, expected_options))
                         settings_path = '/api/site-settings'
                         _, settings = request('GET', path=settings_path)
                         name = 'CUSTOM_RIGHT_CLICK_CONTEXT_MENU'

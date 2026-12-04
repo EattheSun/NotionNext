@@ -40,6 +40,15 @@ def current_article_metadata(db, article_id):
     return result
 
 
+def saved_metadata_options(db):
+    categories, tags = set(), set()
+    for category, encoded_tags in db.execute("SELECT DISTINCT category,tags FROM article_metadata_versions"):
+        if category:
+            categories.add(category)
+        tags.update(json.loads(encoded_tags))
+    return dict(categories=sorted(categories), tags=sorted(tags))
+
+
 def website_title(db, article_id, original):
     row = db.execute("SELECT website_title FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
     return row[0] if row and row[0] is not None else original
@@ -147,6 +156,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed(): return self.send_error(403)
         path = unquote(urlsplit(self.path).path)
+        if path == '/api/article-metadata-options':
+            with database() as db:
+                result = saved_metadata_options(db)
+            return self.output(json.dumps(result, ensure_ascii=False).encode())
         metadata = re.fullmatch('/api/article-metadata/('+editable_document.UUID+')',path)
         if metadata:
             with database() as db:
