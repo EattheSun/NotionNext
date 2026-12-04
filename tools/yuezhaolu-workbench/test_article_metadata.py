@@ -76,6 +76,7 @@ class MetadataTest(unittest.TestCase):
                         listed = {r['id']:r for r in request('GET', key=None)[1]}
                         self.assertEqual(listed[work]['title'], '官网专用标题')
                         self.assertEqual(listed[work]['sourceTitle'], '示例')
+                        self.assertEqual((listed[work]['category'], listed[work]['tags']), ('新分类', ['专题']))
                         new_id = str(uuid4())
                         with server.database() as db:
                             db.execute("INSERT INTO articles VALUES(?,'未命名文章','新建正文','draft')", (new_id,))
