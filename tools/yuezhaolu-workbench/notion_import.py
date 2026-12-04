@@ -30,6 +30,11 @@ def load_articles(directory):
     results = indexed(report['items'], 'sourcePageId')
     if metadata.keys() != bodies.keys() or metadata.keys() != results.keys():
         raise ValueError('字段、正文与对账的页面范围不一致')
+    flags = read('密码字段核对')['passwordSetByPage']
+    restricted = {str(UUID(key)): value for key, value in flags.items()}
+    if (len(flags) != len(restricted) or restricted.keys() != metadata.keys()
+            or any(type(flag) is not bool for flag in restricted.values())):
+        raise ValueError('访问限制快照必须包含同一批页面的逐项核对结果')
     for page, row in metadata.items():
         if row['type'] != 'Post' or results[page]['outcome'] != 'source_only_review':
             continue
@@ -39,19 +44,24 @@ def load_articles(directory):
         tags = json.loads(row.get('tags') or '[]')
         if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
             raise ValueError(f'标签格式有误：{page}')
-        yield page, {**row, 'pageDisplayTitle': document['title']}, document['body'], tags
+        yield page, {**row, 'pageDisplayTitle': document['title'], 'passwordSet': restricted[page]}, document['body'], tags
 
 
 def sync(db, rows, existing):
     db.execute("""CREATE TABLE IF NOT EXISTS notion_article_origins(
         id TEXT PRIMARY KEY REFERENCES articles(id), source TEXT NOT NULL)""")
-    counts = dict(hidden=0, unverified=0, already_imported=0)
+    db.execute('CREATE TABLE IF NOT EXISTS restricted_articles(id TEXT PRIMARY KEY)')
+    counts = dict(hidden=0, unverified=0, already_imported=0, restrictions_added=0)
     for page, source, body, tags in rows:
-        if db.execute('SELECT 1 FROM notion_article_origins WHERE id=?', (page,)).fetchone():
+        imported = db.execute('SELECT 1 FROM notion_article_origins WHERE id=?', (page,)).fetchone()
+        if not imported and (page in existing or db.execute('SELECT 1 FROM articles WHERE id=?', (page,)).fetchone()):
+            raise ValueError(f'页面标识已关联本地作品：{page}')
+        if source['passwordSet']:
+            counts['restrictions_added'] += db.execute(
+                'INSERT OR IGNORE INTO restricted_articles(id) VALUES(?)', (page,)).rowcount
+        if imported:
             counts['already_imported'] += 1
             continue
-        if page in existing or db.execute('SELECT 1 FROM articles WHERE id=?', (page,)).fetchone():
-            raise ValueError(f'页面标识已关联本地作品：{page}')
         title = source['title']
         status = 'hidden' if source['notionStatus'] == 'Invisible' else 'unverified'
         db.execute('INSERT INTO articles(id,title,body,status) VALUES(?,?,?,?)',
@@ -81,7 +91,7 @@ def main():
         with closing(sqlite3.connect(':memory:')) as preview:
             source.backup(preview)
             counts = sync(preview, rows, existing)
-        if args.backup and counts['hidden'] + counts['unverified']:
+        if args.backup and (counts['hidden'] or counts['unverified'] or counts['restrictions_added']):
             args.backup.touch(mode=0o600, exist_ok=False)
             with closing(sqlite3.connect(args.backup)) as backup:
                 source.backup(backup)
