@@ -4,9 +4,10 @@
 .sections{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.sections [aria-pressed=true]{background:#354c3c;color:white}[hidden]{display:none!important}.sortRow{display:flex;align-items:center;touch-action:none;user-select:none}.sortRow .item{cursor:grab}.sortGrip{touch-action:none;cursor:grab;min-width:44px;min-height:44px}.sortOver{outline:2px solid #526951;outline-offset:-2px}.publicationBadge{display:inline-block;font-size:.8rem;padding:1px 7px;background:#e6ecdf;border-radius:4px}.publicationBadge{display:inline-flex;align-items:center;gap:5px;margin:5px 5px 2px 0;padding:2px 9px;border-radius:99px;background:#edeef0;color:#414855;font:600 12px/1.65 system-ui}.publicationBadge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.publicationBadge.previous,.publicationBadge.live{color:#176346;background:#def3e8}.publicationBadge.feed{color:#245c8a;background:#e0effb}.publicationBadge.hidden{color:#674190;background:#f0e5fb}.publicationBadge.unverified{color:#805600;background:#fcf0c9}.publicationBadge.offline{color:#783942;background:#f3e2e7}.publicationBadge.broken{color:#903e1b;background:#ffebdf}button.publicationBadge{cursor:pointer;white-space:nowrap;margin-inline:6px}button.publicationBadge:hover{text-decoration:underline}#navigationDialog{width:min(58rem,90vw);max-height:85vh}#navigationFields{border:0;padding:0}.navEntry{display:grid;grid-template-columns:1fr 1.6fr 1fr auto auto;align-items:end;gap:.65rem;padding:.6rem 0;border-bottom:1px solid #ddd}.navEntry label{display:grid;gap:.25rem;min-width:0}.navEntry input,.navEntry select{max-width:100%;min-width:0}.navEntry .navEnabled{display:flex;align-items:center}.navEntry input[type=checkbox]{width:auto}.navEntry button{padding:.3em .6em}@media(max-width:650px){.navEntry{grid-template-columns:1fr 1fr}.navEntry label:nth-child(2){grid-column:1/-1;grid-row:2}}
 .articleGroups{display:grid;gap:12px}.articleGroup{border:1px solid #d9dbd0;border-radius:8px;padding:10px}.articleGroup h3{font-size:15px;margin:0 0 6px}.articleGroup .item{white-space:normal}.articleGroup .item p{font-size:13px;margin:5px 0 0;color:inherit}
 .metadataPicker{min-width:0;margin:0 0 10px;padding:0;border:0}.metadataPicker legend{padding:0}.metadataChoices,.metadataSelected{display:flex;gap:6px;flex-wrap:wrap}.metadataSelected:not(:empty){margin-bottom:6px}.metadataChoices{max-height:160px;overflow:auto;padding:3px}.metadataChip{border-radius:6px;background:#e2ebdf;border-color:#98ab94}.metadataAdd{margin-bottom:6px}.metadataPicker input{width:100%}
+.metadataTableWrap{overflow:auto;max-width:100%}.metadataTableWrap table{border-collapse:collapse;font-size:.9rem}.metadataTableWrap th,.metadataTableWrap td{padding:.45rem;text-align:left;vertical-align:top;border-bottom:1px solid #d9dbd0;min-width:5em}.metadataTableWrap td:first-child,.metadataTableWrap td:last-child{min-width:12em}.metadataTableWrap button{text-align:left}
 </style>
 <header><b>月昭录</b><div class="actions"><button id="backup">导出登记</button><label class="button">导入登记<input hidden type="file" id="restore" accept=".json"></label></div></header>
-<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input id="query" placeholder="搜索标题与正文" aria-label="搜索标题与正文"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><small id="count"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
+<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input id="query" placeholder="搜索标题与正文" aria-label="搜索标题与正文"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="table">文章属性表</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><small id="count"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
 <dialog id="navigationDialog" aria-labelledby="navHeading"><h2 id="navHeading">官网导航菜单</h2>
 <form id="navigationForm"><fieldset id="navigationFields"><div id="navigationRows"></div><button type="button" id="addNavigation">添加菜单项</button></fieldset>
 <p role="status" id="navigationStatus"></p><div class="actions"><button type="submit" id="saveNavigation">保存菜单</button><button type="button" id="closeNavigation">关闭</button></div></form></dialog>
@@ -28,6 +29,7 @@
 <label>官网公告<textarea name="SITE_NOTICE" maxlength="1000" rows="3" placeholder="显示在作者信息卡，留空隐藏"></textarea></label>
 <label>公开联系邮箱<input name="CONTACT_EMAIL" type="email" maxlength="254" autocomplete="off" aria-describedby="siteContactEmailHelp"></label>
 <small id="siteContactEmailHelp">填写后显示在官网页脚和 Atom 订阅，清空后隐藏。</small>
+<details id="originalPages"><summary>原 Notion 独立页面</summary><div id="originalPageRows"></div></details>
 <details id="originalConfig"><summary>查看原 Notion 配置</summary><div id="originalConfigRows"></div></details>
 <p id="siteSettingsStatus" role="status"></p>
 <button type="submit">保存设置</button>
@@ -92,6 +94,40 @@ $('buildSiteRelease').onclick=async event=>{
 const settingsForm=$('siteSettingsForm');
 const settingsStatus=$('siteSettingsStatus');
 const settingsSave=settingsForm.querySelector('[type="submit"]');
+$('originalPages').ontoggle=async function(){
+  if(!this.open)return;
+  const list=$('originalPageRows');
+  list.textContent='正在读取…';
+  try{
+    const response=await fetch('/api/notion-pages');
+    if(!response.ok)throw Error();
+    const pages=await response.json();
+    list.replaceChildren();
+    for(const page of pages){
+      const item=el('details',null,list);
+      el('summary',page.title+' · 原库'+({Published:'已公开',Invisible:'已隐藏'}[page.status]||page.status),item);
+      el('p','原页面 ID：'+page.id,item);
+      el('p','原网址字段：'+(page.slug||'（空值）'),item);
+      const preview=el('div',null,item);
+      for(const line of (page.preview||page.body).split(/\r?\n/)){
+        const image=line.trim().match(/^<img src="(\/90-工作计划\/Notion恢复-附件原件\/[a-f0-9]{64}\.(?:jpg|png))" alt="文章配图">$/);
+        if(image){
+          const img=el('img',null,preview);
+          img.alt=page.title+'配图';img.loading='lazy';img.style.maxWidth='100%';img.src=image[1];
+          continue;
+        }
+        if(!line.trim()||/^\s*(?:<\/?synced-block-reference(?: [^>]*)?>|<p \/>)\s*$/.test(line))continue;
+        const heading=line.match(/^(#{1,6}) (.*)$/);
+        const block=el(heading?'h'+Math.min(6,heading[1].length+2):'p',(heading?heading[2]:line).replace(/<br\s*\/?>/gi,'\n'),preview);
+        block.style.whiteSpace='pre-line';block.style.overflowWrap='anywhere';
+      }
+      const source=el('details',null,item);
+      el('summary','查看原稿文本',source);
+      const body=el('pre',page.body,source);
+      body.style.whiteSpace='pre-wrap';body.style.overflowWrap='anywhere';
+    }
+  }catch{list.textContent='独立页面快照读取失败，请收起后重试。';}
+};
 $('originalConfig').ontoggle=async function(){
   if(!this.open)return;
   const list=$('originalConfigRows');
@@ -261,6 +297,7 @@ function metadataPicker(form,label,multiple){
     if(visible)search.focus();
   }
   function choose(value){
+    if(!options.includes(value))options.push(value);
     values=multiple?[...values,value]:[value];
     renderSelected();
     if(!multiple){setOpen(false);open.focus();return;}
@@ -397,13 +434,39 @@ function renderArticleList(found){
   const list=$('list');
   const layout=view==='site'?$('siteLayout').value:'list';
   list.replaceChildren();
-  list.classList.toggle('articleGroups',layout!=='list');
+  list.classList.toggle('articleGroups',layout==='gallery'||layout==='board');
+  if(layout==='table'){
+    const wrap=el('div',null,list);wrap.className='metadataTableWrap';
+    const table=el('table',null,wrap);table.setAttribute('aria-label','官网文章属性表');
+    const header=el('tr',null,el('thead',null,table));
+    for(const label of ['官网标题','状态','分类','标签','摘要'])el('th',label,header).scope='col';
+    const body=el('tbody',null,table);
+    for(const work of found){
+      const row=el('tr',null,body);
+      const title=el('button',work.title,el('td',null,row));
+      title.onclick=()=>{selected=work.id;render()};
+      for(const value of [publicationLabels[statusOf(work)],work.category,(work.tags||[]).join('、'),work.summary]){
+        el('td',value||'—',row);
+      }
+    }
+    return;
+  }
 
   function addArticle(w,parent){
     const row=el('div',null,parent);
     const button=el('button',null,row);
     if(view==='site' && layout==='list' && SiteOrder.items) SiteOrder.attach(row,w.id,w.title);
     button.className='item'+(w.id===selected?' active':'');
+    if(layout==='gallery' && Array.isArray(w.images)){
+      const source=w.images.find(path=>typeof path==='string' && /^assets\/articles\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|webp|gif)$/i.test(path));
+      if(source){
+        const image=el('img',null,button);
+        image.alt='文章配图预览';image.loading='lazy';
+        image.style.cssText='display:block;width:100%;height:6rem;object-fit:contain;margin-bottom:.5rem';
+        image.onerror=()=>image.remove();
+        image.src=source;
+      }
+    }
     el('small',w.category||w.source,button);
     el('strong',w.title,button);
     if(layout==='gallery' && w.summary) el('p',w.summary,button);

@@ -68,10 +68,10 @@ def localize_notion_attachments(body):
 
     def replace(match):
         filename = assets.get(match[2], '')
-        if not re.fullmatch(r'[a-f0-9]{64}\.(?:png|pdf)', filename) or not (folder / filename).is_file():
+        if not re.fullmatch(r'[a-f0-9]{64}\.(?:png|jpg|pdf)', filename) or not (folder / filename).is_file():
             return match[0]
         url = '/90-工作计划/Notion恢复-附件原件/' + filename
-        if filename.endswith('.png'):
+        if filename.endswith(('.png', '.jpg')):
             return '<img src="' + url + '" alt="文章配图">'
         return '<a href="' + url + '">打开 PDF 附件</a>'
 
@@ -235,6 +235,18 @@ class Handler(BaseHTTPRequestHandler):
                     if (match := re.fullmatch(r"https://yuezhaolu\.com/article/(" + editable_document.UUID + r")", row['historicalUrl'] or ""))
                 ]
                 return self.output(json.dumps(config, ensure_ascii=False).encode())
+        if path == '/api/notion-pages':
+            folder = ROOT / '90-工作计划'
+            fields = folder / 'Notion恢复-现行字段快照.json'
+            documents = folder / 'Notion恢复-页面正文暂存.json'
+            if not fields.is_file() or not documents.is_file():
+                return self.send_error(404)
+            bodies = {item['notionPageId']: item['body'] for item in json.loads(documents.read_text())['items']}
+            pages = [dict(id=row['notionPageId'], title=row['title'], status=row['notionStatus'],
+                          slug=row.get('slug', ''), body=bodies[row['notionPageId']],
+                          preview=localize_notion_attachments(bodies[row['notionPageId']]))
+                     for row in json.loads(fields.read_text())['items'] if row['type'] == 'Page']
+            return self.output(json.dumps(pages, ensure_ascii=False).encode())
         if path == '/api/notion-config':
             catalog = ROOT / '90-工作计划' / 'Notion恢复-配置表快照.json'
             if not catalog.is_file(): return self.send_error(404)

@@ -19,6 +19,15 @@ function readVerifiedFile(bundle, relative, expected) {
 }
 
 function installPublication(bundle, runtime) {
+  const middlewarePath = path.join(runtime, 'middleware.ts')
+  if (fs.existsSync(middlewarePath)) {
+    const middleware = fs.readFileSync(middlewarePath, 'utf8')
+    const clerkTypes = path.join(runtime, 'node_modules/@clerk/nextjs/dist/types/server/clerkMiddleware.d.ts')
+    if (middleware.includes('await auth.protect(') && fs.existsSync(clerkTypes) &&
+        fs.readFileSync(clerkTypes, 'utf8').includes('type ClerkMiddlewareAuth = () => ClerkMiddlewareAuthObject')) {
+      fs.writeFileSync(middlewarePath, middleware.replace('await auth.protect(', 'await auth().protect('))
+    }
+  }
   const manifest = JSON.parse(fs.readFileSync(path.join(bundle, 'manifest.json'), 'utf8'))
   if (manifest.scope !== 'isolated-publication' || !/^[a-f0-9]{64}$/.test(manifest.releaseId)) {
     throw Error('隔离发布包无效')
@@ -37,6 +46,27 @@ function installPublication(bundle, runtime) {
   if (!api.includes(entry) || !api.includes(resolver)) throw Error('HEO 候选接口与发布适配不匹配')
 
   const site = manifest.site
+  if (site.aboutPage) {
+    const { id, sha256, html } = site.aboutPage
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) ||
+        createHash('sha256').update(html).digest('hex') !== sha256) throw Error('独立页清单无效')
+    const pageDirectory = path.join(runtime, 'pages/article')
+    fs.mkdirSync(pageDirectory, { recursive: true })
+    const main = html.match(/<main [^>]*>([\s\S]*?)<\/main>/)
+    if (!main) throw Error('关于页正文缺失')
+    const moduleText = `import Head from 'next/head'
+    export default function AboutPage() {
+      return <><Head><title>关于 · 月昭录</title></Head>
+        <main data-page-id={${JSON.stringify(id)}} className="original-about"
+          dangerouslySetInnerHTML={{ __html: ${JSON.stringify(main[1])} }} />
+        <style jsx global>{\` .original-about{max-width:45rem;margin:3rem auto;padding:0 1rem;line-height:1.7}.original-about img{max-width:100%;height:auto}\`}</style>
+      </>
+    }
+    `
+    for (const key of [id, id.replaceAll('-', '')]) {
+      fs.writeFileSync(path.join(pageDirectory, key + '.js'), moduleText, { flag: 'wx' })
+    }
+  }
   const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true),
     HEO_HERO_RECOMMEND_POST_TAG: site.heroRecommendTag ?? '推荐',
     HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false),

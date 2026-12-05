@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 from urllib.parse import urlsplit
 
+import about_page_preview
 import editable_document
 import site_navigation
 
@@ -197,6 +198,14 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
     }
     with tempfile.TemporaryDirectory(prefix='moon-release-input-') as temporary:
         directory = Path(temporary)
+        source = root / '90-工作计划'
+        if (source / 'Notion恢复-现行字段快照.json').is_file():
+            about = directory / 'about'
+            try:
+                if about_page_preview.build(source, about):
+                    manifest['aboutPageId'] = str(about_page_preview.PAGE)
+            except (OSError, KeyError, ValueError, StopIteration) as exc:
+                raise ReleaseError('关于页原稿、公开范围或附件校验失败。') from exc
         for article in selected:
             identity = _identity(article, works, baseline, feed_ids)
             fields = article_metadata(db, article['id'], identity)

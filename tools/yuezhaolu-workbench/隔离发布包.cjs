@@ -158,6 +158,22 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
       tags: item.tags.map(String), tagItems: item.tags.map(name => ({name: String(name), color: 'gray'})),
       pageCoverThumbnail: cover, ext: {}, localHtml, searchText }
   })
+  if (input.aboutPageId !== undefined) {
+    const id = input.aboutPageId
+    if (!uuid.test(id)) throw Error('关于页标识无效')
+    const directory = path.join(mediaRoot, 'about')
+    const aliases = [id, id.replaceAll('-', '')]
+    if (aliases.some(key => routes.has('/article/' + key))) throw Error('独立页与文章地址冲突')
+    const html = fs.readFileSync(path.join(directory, 'article', id, 'index.html'), 'utf8')
+    site.aboutPage = { id, sha256: digest(html) }
+    for (const match of html.matchAll(/<img src="(\/media\/([0-9a-f]{64})\.jpg)"/g)) {
+      const bytes = fs.readFileSync(path.join(directory, match[1].slice(1)))
+      if (digest(bytes) !== match[2] || !matchesImage(bytes, '.jpg')) throw Error('关于页图片校验失败')
+      assets.set(match[1], bytes)
+      usedImages.add(match[1])
+    }
+    site.aboutPage.html = html
+  }
   const media = [...usedImages].sort().map(name => ({ name, sha256: digest(assets.get(name)) }))
   const themeSha256 = digest(articleCss)
   const machineIndex = renderMachineIndex(site, records, entries)
@@ -208,7 +224,7 @@ async function main() {
   const artifact = buildPublication(input, mediaRoot, { marked, parseFragment, layout, articleCss })
   const root = path.resolve(outputRoot)
   fs.mkdirSync(root, { recursive: true, mode: 0o700 })
-  const final = path.join(root, artifact.releaseId)
+  const final = path.join(fs.realpathSync(root), artifact.releaseId)
   const files = [['manifest.json', JSON.stringify(artifact.manifest, null, 2)], ...artifact.files]
   if (fs.existsSync(final)) {
     for (const [name, content] of files) {
