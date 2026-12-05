@@ -127,7 +127,18 @@ export async function fetchGlobalAllData(...args) {
   const header = fs.readFileSync(headerPath, 'utf8')
   const legacyCover = 'post?.pageCover ? post.pageCover : siteInfo?.pageCover'
   if (!header.includes(legacyCover)) throw Error('HEO 文章头图组件与发布适配不匹配')
-  fs.writeFileSync(headerPath, header.replace(legacyCover, 'post?.pageCover || post?.pageCoverThumbnail || siteInfo?.pageCover'))
+  const archivePath = path.join(runtime, 'pages/archive/index.js')
+  const archive = fs.readFileSync(archivePath, 'utf8')
+  const headerMonth = "formatDateFmt(post?.publishDate, 'yyyy-MM')"
+  const archiveMonth = "formatDateFmt(post.publishDate, 'yyyy-MM')"
+  if (!header.includes(headerMonth) || !archive.includes(archiveMonth)) {
+    throw Error('HEO 发布日期归档入口与发布适配不匹配')
+  }
+  fs.writeFileSync(headerPath, header
+    .replace(legacyCover, 'post?.pageCover || post?.pageCoverThumbnail || siteInfo?.pageCover')
+    .replace(headerMonth, 'post.publishDay.slice(0, 7)')
+    .replace("import { formatDateFmt } from '@/lib/utils/formatDate'\n", ''))
+  fs.writeFileSync(archivePath, archive.replace(archiveMonth, "post.publishDay?.slice(0, 7) || " + archiveMonth))
   installHeroSettings(runtime)
   installPagination(runtime)
   installRegistrationFooter(runtime)
