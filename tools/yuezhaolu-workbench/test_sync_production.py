@@ -80,7 +80,24 @@ class ProductionSyncTest(unittest.TestCase):
                 self.assertEqual(receiver.status(), receipt)
                 self.assertEqual(receiver.active[1], permanent)
 
-                result = receiver.receive(release_payload(next_release, 3, first))
+                delta = release_payload(next_release, 3, first)
+                stylesheet = 'styles/workbench-article.css'
+                previous_stylesheet = receiver.active[3]/stylesheet
+                entry = delta['files'][stylesheet]
+                entry.pop('data')
+                entry['reuse'] = True
+
+                entry['sha256'] = '0'*64
+                with self.assertRaises(isolated_sync_receiver.PreviousFileUnavailable):
+                    receiver.receive(delta)
+                self.assertEqual((state/'verified.json').read_bytes(), before)
+                self.assertEqual(receiver.status(), receipt)
+
+                entry['sha256'] = hashlib.sha256(b'[]').hexdigest()
+                result = receiver.receive(delta)
+                current_stylesheet = receiver.active[3]/stylesheet
+                self.assertEqual(current_stylesheet.read_bytes(), previous_stylesheet.read_bytes())
+                self.assertNotEqual(current_stylesheet.stat().st_ino, previous_stylesheet.stat().st_ino)
                 self.assertEqual(staged, [first, rejected, next_release])
                 self.assertEqual(json.loads((state/'verified.json').read_bytes())['receipt'], result)
                 self.assertEqual(receiver.active[1], permanent)

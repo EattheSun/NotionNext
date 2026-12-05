@@ -90,24 +90,55 @@ def check(port, bundle, previous_bundle=None, *, production=False):
     return len(records)
 
 
-def unpack(payload, bundle):
+class PreviousFileUnavailable(ValueError):
+    pass
+
+
+def unpack(payload, bundle, previous_bundle=None):
     files = payload['files']
+    previous_names = set()
+
     def decode(name):
         entry = files[name]
+        if entry.get('reuse') is True:
+            if name not in previous_names:
+                raise PreviousFileUnavailable('没有可复用的上个已验证选集文件')
+            prior = previous_bundle/name
+            try:
+                if prior.resolve() != prior or not prior.is_file():
+                    raise PreviousFileUnavailable('上个已验证选集缺少复用文件')
+                raw = prior.read_bytes()
+            except OSError as error:
+                raise PreviousFileUnavailable('无法读取复用文件') from error
+            if hashlib.sha256(raw).hexdigest() != entry['sha256']:
+                raise PreviousFileUnavailable('复用文件校验失败')
+            return raw
         raw = base64.b64decode(entry['data'], validate=True)
         if hashlib.sha256(raw).hexdigest() != entry['sha256']:
             raise ValueError('传输校验失败')
         return raw
-    manifest = json.loads(decode('manifest.json'))
+    manifest_bytes = decode('manifest.json')
+    manifest = json.loads(manifest_bytes)
     if manifest['releaseId'] != payload['releaseId'] or set(files) != set(public_sync.filenames(manifest)):
         raise ValueError('选集清单不匹配')
-    records = json.loads(decode('lib/db/confirmed.json'))
+    if previous_bundle is not None and any(entry.get('reuse') is True for entry in files.values()):
+        prior_manifest = previous_bundle/'manifest.json'
+        try:
+            if prior_manifest.resolve() != prior_manifest:
+                raise ValueError('上个选集清单路径无效')
+            previous_names = set(public_sync.filenames(json.loads(prior_manifest.read_bytes())))
+        except (ValueError, OSError, TypeError, KeyError) as error:
+            raise PreviousFileUnavailable('无法校验上个已验证选集清单') from error
+    records_name = 'lib/db/confirmed.json'
+    record_bytes = decode(records_name)
+    records = json.loads(record_bytes)
     if [r['workId'] for r in records] != [r['workId'] for r in manifest['entries']] or any(r.get('status') != 'Published' for r in records):
         raise ValueError('公开作品清单不匹配')
+    decoded = {'manifest.json': manifest_bytes, records_name: record_bytes}
     for name in files:
         dest = bundle/name
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(decode(name))
+        dest.write_bytes(decoded[name] if name in decoded else decode(name))
 
 
 class Receiver:
@@ -152,7 +183,7 @@ class Receiver:
                 raise ValueError('接收器版本冲突')
             slot = Path(tempfile.mkdtemp(prefix='heo-', dir=self.root))
             bundle = slot/'bundle'
-            unpack(payload, bundle)
+            unpack(payload, bundle, previous[3] if previous else None)
             self.prepare(slot, bundle)
             return self.activate(slot, payload['releaseId'], generation, previous, started)
 
@@ -352,7 +383,10 @@ def serve(receiver, token, control_port):
                 return self.send_error(403)
             if self.path != '/sync/status':
                 return self.send_error(404)
-            self.reply(receiver.status())
+            state = receiver.status()
+            if self.headers.get('X-Yuezhaolu-Sync') == public_sync.REUSE_PROTOCOL:
+                state = dict(state, fileReuse=public_sync.REUSE_PROTOCOL)
+            self.reply(state)
         def do_POST(self):
             if not self.authorized():
                 return self.send_error(403)
@@ -363,6 +397,8 @@ def serve(receiver, token, control_port):
                 if not 0 < length <= 256 * 1024**2:
                     return self.send_error(413)
                 receipt = receiver.receive(json.loads(self.rfile.read(length)))
+            except PreviousFileUnavailable as error:
+                return self.send_error(422, explain=str(error))
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
                 return self.send_error(409, explain=str(error))
             self.reply(receipt)

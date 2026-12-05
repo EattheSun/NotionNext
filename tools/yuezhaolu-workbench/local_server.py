@@ -614,9 +614,9 @@ def start_isolated_sync():
         return receipt['releaseId']
 
     def send(release, generation):
-        previous = public_sync.status(endpoint, token)
+        previous = public_sync.status(endpoint, token, capabilities=True)
         public_sync.send_release(output/release, endpoint, token, expected_previous=previous.get('releaseId'),
-                                 generation=generation)
+                                 generation=generation, reuse=previous.get('fileReuse') == public_sync.REUSE_PROTOCOL)
         latest = public_sync.status(endpoint, token)
         if latest.get('releaseId') != release or latest.get('generation') != generation or latest.get('verified') is not True:
             raise ValueError('隔离接收端回读未匹配本次选集')
