@@ -19,10 +19,10 @@ export async function getServerSideProps({params,res}){
   const {marked}=await import('marked')
   const {parseFragment}=require('parse5')
   const {renderArticle}=require('../../../article-layout.js')
-  const {localHtml}=renderArticle({body:article.body,media,statementHtml:manifest.statementHtml,marked,parseFragment})
+  const {localHtml,wordCount,readTime}=renderArticle({body:article.body,media,statementHtml:manifest.statementHtml,marked,parseFragment})
   const props=await fetchGlobalAllData()
   delete props.allPages
   res.setHeader('Cache-Control','private, no-store')
   res.setHeader('X-Robots-Tag','noindex, nofollow')
-  return {props:{...props,post:{id,title:article.title,slug:'workbench/'+id+'/'+version,type:'Post',status:'Published',localHtml,tags:[],tagItems:[],ext:{}}}}
+  return {props:{...props,post:{id,title:article.title,slug:'workbench/'+id+'/'+version,type:'Post',status:'Published',localHtml,wordCount,readTime,tags:[],tagItems:[],ext:{}}}}
 }

@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { renderArticle } = require('./HEO本地预览/article-layout.js')
-const { renderMachineIndex } = require('./HEO本地预览/机器读取入口.cjs')
+const { renderMachineIndex, canonicalPath } = require('./HEO本地预览/机器读取入口.cjs')
 const { pathToFileURL } = require('node:url')
 
 const scope = 'isolated-publication'
@@ -16,7 +16,7 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;',
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
 
 function validRoute(route) {
-  if (typeof route !== 'string' || !/^\/[a-zA-Z0-9-]+(?:\/[a-zA-Z0-9-]+)*$/.test(route) || topLevel.has(route.split('/')[1].toLowerCase())) {
+  if (typeof route !== 'string' || !canonicalPath.test(route) || topLevel.has(route.split('/')[1].toLowerCase())) {
     throw Error('非法或保留的文章路径')
   }
   return route
@@ -132,31 +132,35 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
     if (typeof item.feedId !== 'string' || !item.feedId || feedIds.has(item.feedId)) throw Error('订阅身份缺失或重复')
     feedIds.add(item.feedId)
     const media = new Map()
-    for (const attachment of article.attachments) {
+    const independentCover = item.cover && typeof item.cover === 'object' ? item.cover : null
+    const attachments = independentCover ? [...article.attachments, independentCover] : article.attachments
+    for (const attachment of attachments) {
       const source = safeFile(mediaRoot, attachment.source)
       const ext = path.extname(source).toLowerCase()
       const bytes = fs.readFileSync(source)
       if (!kinds[ext] || bytes.length > 20 * 1024 * 1024 || !matchesImage(bytes, ext) || digest(bytes) !== attachment.sha256) throw Error('媒体类型或摘要有误')
+      if (attachment === independentCover && kinds[ext] !== attachment.mime) throw Error('封面媒体类型不符')
       const target = '/media/' + attachment.sha256 + ext
       media.set(attachment.source, target)
       assets.set(target, bytes)
     }
-    const { localHtml, searchText, usedMedia } = renderArticle({
+    const { localHtml, searchText, usedMedia, wordCount, readTime } = renderArticle({
       body: layout.bodies[index], media, statementHtml: layout.statementHtml, marked, parseFragment, requireImages: true
     })
-    const cover = item.cover ? media.get(item.cover) : ''
+    const cover = item.cover ? media.get(independentCover?.source || item.cover) : ''
     if (item.cover && !cover) throw Error('封面不在所选附件中')
     if (cover) usedImages.add(cover)
     for (const image of usedMedia) usedImages.add(image)
     const publishDate = new Date(item.publishDate).toISOString()
     const lastEditedDate = new Date(item.lastEditedDate).toISOString()
     if (!['Post', 'Page'].includes(item.type)) throw Error('文章类型无效')
-    entries.push({ workId: item.workId, previewVersion: item.previewVersion, canonicalPath: href, aliases, feedId: item.feedId })
+    entries.push({ workId: item.workId, previewVersion: item.previewVersion, canonicalPath: href, aliases, feedId: item.feedId,
+      ...(independentCover ? {cover: {path: cover, mime: independentCover.mime, sha256: independentCover.sha256, version: independentCover.version}} : {}) })
     return { workId: item.workId, id: item.legacyId, title: article.title, slug: href.slice(1), href, aliases, feedId: item.feedId,
       status: 'Published', type: item.type, summary: String(item.summary || ''), category: String(item.category || ''),
       publishDate, publishDay: publishDate.slice(0, 10), lastEditedDate, lastEditedDay: lastEditedDate.slice(0, 10),
       tags: item.tags.map(String), tagItems: item.tags.map(name => ({name: String(name), color: 'gray'})),
-      pageCoverThumbnail: cover, ext: {}, localHtml, searchText }
+      pageCover: cover, pageCoverThumbnail: cover, ext: {}, localHtml, searchText, wordCount, readTime }
   })
   if (input.aboutPageId !== undefined) {
     const id = input.aboutPageId

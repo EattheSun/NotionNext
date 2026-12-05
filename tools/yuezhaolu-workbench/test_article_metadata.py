@@ -75,11 +75,13 @@ class MetadataTest(unittest.TestCase):
                         return records[0]
 
                     try:
-                        self.assertEqual(request('GET'), (200, dict(title='示例', category='历史分类', summary='历史摘要', tags=['历史'], version=0)))
+                        self.assertEqual(request('GET'), (200, dict(title='示例', slug='', category='历史分类', summary='历史摘要', tags=['历史'], version=0)))
                         self.assertEqual(request('GET', key=hidden)[1]['category'], '作品分类')
-                        edit = dict(version=0, title='官网专用标题', category='新分类', summary='新摘要', tags=[' 专题 ', '专题'])
+                        edit = dict(version=0, slug='hello-world', title='官网专用标题', category='新分类', summary='新摘要', tags=[' 专题 ', '专题'])
+                        self.assertEqual(request('PUT', dict(edit, slug='../admin'))[0], 400)
                         code, saved = request('PUT', edit)
                         self.assertEqual(code, 200)
+                        self.assertEqual(saved['slug'], 'hello-world')
                         self.assertEqual(request('GET'), (200, saved))
                         self.assertEqual(request('PUT', edit)[0], 409)
                         options_path = '/api/article-metadata-options'
@@ -107,6 +109,7 @@ class MetadataTest(unittest.TestCase):
                         _, saved = request('PUT', dict(version=saved['version'], summary='旧客户端', tags=[]))
                         self.assertEqual(saved['title'], '官网专用标题')
                         self.assertEqual(saved['category'], '新分类')
+                        self.assertEqual(saved['slug'], 'hello-world')
                         self.assertEqual(request('PUT', dict(category='', version=saved['version'], summary='', tags=[]))[0], 200)
                         self.assertEqual(request('GET', path=options_path), (200, expected_options))
                         settings_path = '/api/site-settings'

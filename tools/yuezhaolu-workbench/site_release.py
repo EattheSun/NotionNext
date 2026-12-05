@@ -10,6 +10,7 @@ import tempfile
 from urllib.parse import urlsplit
 
 import about_page_preview
+import cover_store
 import editable_document
 import site_navigation
 
@@ -26,6 +27,8 @@ def restricted_work_ids(db):
 
 
 def initialize(db):
+    cover_store.initialize(db)
+    db.execute("CREATE TABLE IF NOT EXISTS assigned_public_routes(id TEXT PRIMARY KEY, route TEXT NOT NULL UNIQUE, feed_id TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS restricted_articles(id TEXT PRIMARY KEY)")
     db.execute("""CREATE TABLE IF NOT EXISTS article_metadata_versions(
         version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL, category TEXT, website_title TEXT)""")
@@ -33,6 +36,8 @@ def initialize(db):
         db.execute("ALTER TABLE article_metadata_versions ADD COLUMN category TEXT")
     if "website_title" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
         db.execute("ALTER TABLE article_metadata_versions ADD COLUMN website_title TEXT")
+    if "slug" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
+        db.execute("ALTER TABLE article_metadata_versions ADD COLUMN slug TEXT DEFAULT ''")
     db.execute("CREATE INDEX IF NOT EXISTS metadata_by_article ON article_metadata_versions(id,version)")
 
     db.execute("""
@@ -78,6 +83,9 @@ def _metadata(root, candidate):
                 source = by_page.get(row["id"].replace("-", ""))
                 if not source:
                     continue
+                source_day = source.get("publishDate")
+                if source_day and source_day != (row.get("publishDate") or "")[:10]:
+                    row["publishDate"] = date.fromisoformat(source_day).isoformat() + "T00:00:00Z"
                 if not row.get("summary") and source.get("summary"):
                     row["summary"] = re.sub(r"<br\s*/?>", "\n", source["summary"], flags=re.I)
                 if not row.get("tags") and source.get("tags"):
@@ -93,11 +101,54 @@ def _metadata(root, candidate):
 
 
 def article_metadata(db, article_id, inherited):
-    row = db.execute("SELECT version,summary,tags,category FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
+    row = db.execute("SELECT version,summary,tags,category,slug FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
     category = inherited.get("category") or ""
     if row:
-        return dict(version=row[0], summary=row[1], tags=json.loads(row[2]), category=category if row[3] is None else row[3])
-    return dict(version=0, summary=inherited.get('summary') or '', tags=inherited.get('tags') or [], category=category)
+        return dict(version=row[0], slug=row[4] or "", summary=row[1], tags=json.loads(row[2]), category=category if row[3] is None else row[3])
+    return dict(version=0, slug='', summary=inherited.get('summary') or '', tags=inherited.get('tags') or [], category=category)
+
+
+CATEGORY_PREFIXES = {
+    '玄黄本元': 'benyuan', '生命｜归本之路': 'life', '科技｜观势知变': 'tech',
+    '商道｜行愿成命': 'business', '月昭｜日思忆': 'notes',
+}
+
+
+def _assign_local_route(db, work_id, category, slug, output, baseline=None):
+    existing = db.execute("SELECT route, feed_id FROM assigned_public_routes WHERE id=?", (work_id,)).fetchone()
+    if existing:
+        return tuple(existing)
+    prefix = CATEGORY_PREFIXES.get(re.sub(r'\s*[|｜]\s*', '｜', category or ''), category or '')
+    route = '/' + '/'.join(part for part in (prefix, slug or work_id) if part)
+    feed_id = ORIGIN + route
+    reserved = set()
+    for legacy_id, record in (baseline or {}).items():
+        reserved.update(('/article/' + legacy_id, '/article/' + legacy_id.replace('-', '')))
+        if record.get('href'):
+            reserved.add(record['href'])
+        if record.get('slug') == 'notes/about':
+            reserved.add('/about')
+    restored = False
+    for (release_id,) in db.execute("SELECT DISTINCT release_id FROM site_release_receipts ORDER BY sequence"):
+        if not re.fullmatch('[a-f0-9]{64}', release_id):
+            raise ReleaseError("隔离版回执标识无效。")
+        archived = output / release_id / 'manifest.json'
+        if not archived.is_file():
+            raise ReleaseError("历史隔离版清单缺失，无法确认作品曾用网址。")
+        entries = json.loads(archived.read_text())['entries']
+        entry = next((item for item in entries if item['workId'] == work_id), None)
+        for item in entries:
+            if item['workId'] != work_id:
+                reserved.update([item['canonicalPath'], *item['aliases']])
+        if entry and not restored:
+            route, feed_id = entry['canonicalPath'], entry['feedId']
+            restored = True
+    if route in reserved:
+        raise ReleaseError("该官网地址属于其他作品的历史记录，请调整新稿网址。")
+    if db.execute("SELECT 1 FROM assigned_public_routes WHERE route=?", (route,)).fetchone():
+        raise ReleaseError("该官网地址已由其他作品使用，请调整新稿网址。")
+    db.execute("INSERT INTO assigned_public_routes VALUES(?,?,?)", (work_id, route, feed_id))
+    return route, feed_id
 
 
 def _identity(article, works, baseline, feed_ids):
@@ -134,6 +185,22 @@ def _identity(article, works, baseline, feed_ids):
         summary=registered.get('summary', ''),
         category=registered.get('category', work.get('category', '')),
     )
+
+
+def _freeze_cover(db, directory, work_id):
+    selected = cover_store.current(db, work_id)
+    checksum = selected['digest']
+    if not checksum:
+        return None
+    ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp'}.get(selected['mime'])
+    asset = db.execute("SELECT mime,data FROM preview_media WHERE digest=?", (checksum,)).fetchone()
+    if not ext or not asset or asset[0] != selected['mime'] or hashlib.sha256(asset[1]).hexdigest() != checksum:
+        raise ReleaseError("文章封面类型或摘要校验失败。")
+    source = 'assets/articles/covers/' + checksum + ext
+    target = directory / source
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(asset[1])
+    return dict(source=source, sha256=checksum, mime=selected['mime'], version=selected['version'])
 
 
 def _copy_frozen_media(db, directory, snapshot):
@@ -210,13 +277,16 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
             identity = _identity(article, works, baseline, feed_ids)
             fields = article_metadata(db, article['id'], identity)
             identity.update(summary=fields['summary'], tags=fields['tags'], category=fields['category'])
+            if not article['historicalUrl'] and not works.get(article['id'], {}).get('notionId'):
+                identity['canonicalPath'], identity['feedId'] = _assign_local_route(
+                    db, article['id'], fields['category'], fields.get('slug', ''), output, baseline)
             snapshot = freeze_preview(db, article)
             _copy_frozen_media(db, directory, snapshot)
             revision = db.execute("SELECT saved_at FROM revisions WHERE id=? ORDER BY version DESC LIMIT 1", (article['id'],)).fetchone()
             if revision:
                 identity['lastEditedDate'] = revision['saved_at'].replace(' ', 'T') + 'Z'
             manifest['items'].append(dict(
-                identity, workId=article['id'], previewVersion=snapshot['version'], snapshot=snapshot,
+                identity, cover=_freeze_cover(db, directory, article['id']), workId=article['id'], previewVersion=snapshot['version'], snapshot=snapshot,
             ))
         input_file = directory / 'selection.json'
         input_file.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')

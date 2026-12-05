@@ -24,6 +24,16 @@ function installHeroSettings(runtime) {
     '  .sort((a, b) => Date.parse(b.lastEditedDate || b.publishDate) - Date.parse(a.lastEditedDate || a.publishDate))',
     '  .slice(0, 6)'
   ].join('\n')))
+  const sidebarFile = path.join(runtime, 'themes/heo/components/LatestPostsGroupMini.js')
+  const sidebar = fs.readFileSync(sidebarFile, 'utf8')
+  const signature = 'LatestPostsGroupMini({ latestPosts, siteInfo }) {'
+  if (!sidebar.includes(signature) || !sidebar.includes('{post.lastEditedDay}')) throw Error('最新发布侧栏结构不匹配')
+  fs.writeFileSync(sidebarFile, sidebar.replace(signature, [
+    'LatestPostsGroupMini({ allNavPages, siteInfo }) {',
+    '  const latestPosts = (allNavPages || []).filter(post => post.status === "Published" && post.type === "Post")',
+    '    .sort((a, b) => b.publishDay.localeCompare(a.publishDay)).slice(0, 6)'
+  ].join('\n')).replace('{post.lastEditedDay}', '{post.publishDay}'))
+
 }
 
 if (require.main === module) installHeroSettings(process.argv[2])

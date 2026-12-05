@@ -90,6 +90,7 @@ ${blockMap}`))
   const menuFiles = navigation === undefined ? [] : navigationComponentChanges(runtime)
   if (navigation !== undefined) settings.CUSTOM_MENU = true
   const wrapper = `
+import { countWords } from '../plugins/wordCount'
 import { orderWebsiteLists } from './workbench-post-order'
 
 export async function fetchGlobalAllData(...args) {
@@ -109,13 +110,24 @@ export async function fetchGlobalAllData(...args) {
     if (!api.includes(placeholder)) throw Error('订阅页模板与候选不匹配')
     pageApi = api.replace(placeholder, () => JSON.stringify('<article><h1>订阅月昭录</h1>' + site.subscriptionHtml + '</article>'))
   }
-  const adapted = pageApi.replace(entry, 'async function fetchCandidateSiteData()')
+  const detail = 'return {...props,post:post||null}'
+  if (!pageApi.includes(detail)) throw Error('HEO 文章详情数据接口与发布适配不匹配')
+  const adapted = pageApi.replace(detail, `if (post?.type === 'Post' && typeof post.searchText === 'string' &&
+    (!Number.isInteger(post.wordCount) || !Number.isInteger(post.readTime))) {
+    post = {...post, ...countWords(post.searchText)}
+  }
+  ${detail}`).replace(entry, 'async function fetchCandidateSiteData()')
     .replace(resolver, "p.slug===route || p.aliases?.includes('/'+route)")
     .replace("if(route==='about')", "if(!post && route==='about')")
   fs.mkdirSync(path.join(runtime, 'styles'), { recursive: true })
   fs.writeFileSync(path.join(runtime, stylePath), style)
   fs.writeFileSync(apiPath, adapted + wrapper)
   fs.copyFileSync(path.join(__dirname, "文章排序.js"), path.join(runtime, "lib/db/workbench-post-order.js"))
+  const headerPath = path.join(runtime, 'themes/heo/components/PostHeader.js')
+  const header = fs.readFileSync(headerPath, 'utf8')
+  const legacyCover = 'post?.pageCover ? post.pageCover : siteInfo?.pageCover'
+  if (!header.includes(legacyCover)) throw Error('HEO 文章头图组件与发布适配不匹配')
+  fs.writeFileSync(headerPath, header.replace(legacyCover, 'post?.pageCover || post?.pageCoverThumbnail || siteInfo?.pageCover'))
   installHeroSettings(runtime)
   installPagination(runtime)
   installRegistrationFooter(runtime)

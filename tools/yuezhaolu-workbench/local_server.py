@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, unquote, urljoin
 from functools import lru_cache
 import mimetypes
+import cover_store
 import editable_document
 import site_release
 import site_navigation
@@ -85,6 +86,7 @@ def database():
 
 def initialize():
     with database() as db:
+        cover_store.initialize(db)
         site_release.initialize(db)
         site_navigation.initialize(db)
         db.execute("CREATE TABLE IF NOT EXISTS site_settings_versions(version INTEGER PRIMARY KEY, values_json TEXT NOT NULL)")
@@ -277,6 +279,11 @@ class Handler(BaseHTTPRequestHandler):
                     inherited = {'category': work.get('category', ''), **baseline.get(work.get('notionId'), {})}
                     metadata = site_release.article_metadata(db, row['id'], inherited)
                     row.update(category=metadata['category'], tags=metadata['tags'], summary=metadata['summary'])
+                    row['date'] = (inherited.get('publishDate') or work.get('date') or '')[:10]
+                    if not row['date']:
+                        first_live = db.execute("SELECT MIN(checked) FROM publication_events WHERE id=? AND status='live'", (row['id'],)).fetchone()[0]
+                        row['date'] = (first_live or '')[:10]
+                    row['cover'] = cover_store.current(db, row['id'])
                     row['sourceTitle'] = row['title']
                     row['title'] = website_title(db, row['id'], row['title'])
                     manifest = row.pop('previewManifest')
@@ -346,6 +353,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         if not self.allowed() or self.headers.get('Origin') not in (None,'http://'+self.headers['Host']): return self.send_error(403)
+        cover = re.fullmatch('/api/article-cover/('+editable_document.UUID+')', self.path)
+        if cover:
+            if self.headers.get('Origin') != 'http://' + self.headers['Host']:
+                return self.send_error(403)
+            try:
+                length = int(self.headers['Content-Length'])
+                version = int(self.headers['If-Match'])
+                if not 0 <= length <= cover_store.MAX_BYTES:
+                    return self.send_error(413)
+                data = self.rfile.read(length)
+                if len(data) != length:
+                    return self.send_error(400)
+                with database() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    if not db.execute('SELECT 1 FROM articles WHERE id=?', (cover[1],)).fetchone():
+                        return self.send_error(404)
+                    result = cover_store.save(db, cover[1], version, data)
+                return self.output(json.dumps(result).encode())
+            except RuntimeError:
+                return self.send_error(409)
+            except (TypeError, ValueError):
+                return self.send_error(400)
         metadata = re.fullmatch('/api/article-metadata/('+editable_document.UUID+')',self.path)
         if metadata:
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:
@@ -359,6 +388,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(summary,str) or not isinstance(tags,list) or type(version) is not int:
                     raise ValueError
                 if 'title' in values and (not isinstance(values['title'], str) or not values['title'].strip()):
+                    raise ValueError
+                if 'slug' in values and (not isinstance(values['slug'], str) or
+                                         not re.fullmatch(r'[a-zA-Z0-9_-]*', values['slug'].strip())):
                     raise ValueError
                 if 'category' in values and not isinstance(values['category'], str):
                     raise ValueError
@@ -376,9 +408,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_error(409)
                 category = values.get('category', current['category']).strip()
                 title = values.get("title", current["title"]).strip()
-                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags,category,website_title) VALUES(?,?,?,?,?)",
-                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False),category,title))
-                result = dict(version=row.lastrowid,summary=summary,tags=tags,category=category,title=title)
+                slug = values.get("slug", current.get("slug", "")).strip()
+                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags,category,website_title,slug) VALUES(?,?,?,?,?,?)",
+                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False),category,title,slug))
+                result = dict(version=row.lastrowid,summary=summary,tags=tags,category=category,title=title,slug=slug)
             return self.output(json.dumps(result,ensure_ascii=False).encode())
         if self.path == '/api/site-navigation':
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:

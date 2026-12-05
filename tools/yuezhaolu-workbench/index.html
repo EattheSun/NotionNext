@@ -359,11 +359,41 @@ function metadataPicker(form,label,multiple){
   };
 }
 
+function articleCover(w,parent){
+  const panel=el('details',null,parent);
+  el('summary','官网文章封面',panel);
+  const image=el('img',null,panel);
+  image.alt='当前自选封面';image.style.maxWidth='min(100%, 20rem)';
+  const file=el('input',null,el('label','选择图片（最多 8 MB）',panel));
+  file.type='file';file.accept='image/jpeg,image/png,image/webp,image/gif';
+  const save=el('button','保存封面',panel),reset=el('button','恢复默认封面',panel);
+  const hint=el('p','',panel);hint.setAttribute('role','status');
+  let state=SiteOrder.items.find(article=>article.id===w.id)?.cover||{version:0,digest:''};
+  function refresh(){
+    image.hidden=!state.digest;
+    if(state.digest)image.src='/preview-media/'+state.digest;
+    save.disabled=!file.files.length;reset.disabled=!state.digest;
+  }
+  file.onchange=refresh;refresh();
+  async function update(blob){
+    save.disabled=reset.disabled=file.disabled=true;
+    try{
+      const response=await fetch('/api/article-cover/'+w.id,{method:'PUT',headers:{'If-Match':String(state.version)},body:blob});
+      if(!response.ok)throw Error(({409:'封面已在另一窗口修改，请刷新后再操作。',413:'图片超过 8 MB。',400:'请选择有效的 JPG、PNG、WebP 或 GIF 图片。'})[response.status]||'保存失败，请重试。');
+      state=await response.json();file.value='';await SiteOrder.load();
+      hint.textContent=state.digest?'封面已保存。':'已恢复默认封面。';
+    }catch(error){hint.textContent=error.message;}
+    finally{file.disabled=false;refresh();}
+  }
+  save.onclick=()=>update(file.files[0]);reset.onclick=()=>update(new Blob([]));
+}
 function articleMetadata(w,parent){
   const panel=el('details',null,parent);
   el('summary','官网文章属性',panel);
   const form=el('form',null,panel);
   const title=el('input',null,el('label','官网标题',form));title.required=true;
+  const slug=el('input',null,el('label','新文章网址短名（可选，已有网址保持原样）',form));
+  slug.placeholder='例如 ai-build-my-website';slug.pattern='[a-zA-Z0-9_\\-]+';
   const category=metadataPicker(form,'分类',false);
   const summary=el('textarea',null,el('label','摘要',form));
   const tags=metadataPicker(form,'标签',true);
@@ -373,23 +403,23 @@ function articleMetadata(w,parent){
   const url='/api/article-metadata/'+encodeURIComponent(w.id);
   panel.ontoggle=async()=>{
     if(!panel.open || version!==null)return;
-    title.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=true;
+    title.disabled=slug.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=true;
     try{
       const [response,catalog]=await Promise.all([fetch(url),fetch('/api/article-metadata-options')]);
       if(!response.ok||!catalog.ok)throw Error();
       const [fields,options]=await Promise.all([response.json(),catalog.json()]);
-      title.value=fields.title;summary.value=fields.summary;version=fields.version;
+      slug.value=fields.slug||'';title.value=fields.title;summary.value=fields.summary;version=fields.version;
       const articles=SiteOrder.items||[];
       category.set([...(options.categories),...articles.map(item=>item.category)],fields.category?[fields.category]:[]);
       tags.set([...(options.tags),...articles.flatMap(item=>item.tags||[])],fields.tags);
-      title.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=false;hint.textContent='';
+      title.disabled=slug.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=false;hint.textContent='';
     }catch{hint.textContent='读取失败，请收起后重试。'}
   };
   form.onsubmit=async event=>{
     event.preventDefault();save.disabled=true;
     try{
       const response=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version,title:title.value,category:category.values[0]||'',summary:summary.value,tags:tags.values})});
+        body:JSON.stringify({version,title:title.value,slug:slug.value.trim(),category:category.values[0]||'',summary:summary.value,tags:tags.values})});
       if(response.status===409){hint.textContent='另一窗口已修改，请复制当前输入后刷新核对。';return;}
       if(!response.ok)throw Error();
       const fields=await response.json();version=fields.version;await SiteOrder.load();say('官网文章属性已保存。');
@@ -402,6 +432,7 @@ function publicationDetails(w,parent){
   if(w.unpublishedChanges)el('p','本地有尚未发布的修改',parent);
   if(location.protocol==='file:'||!SiteOrder.items)return;
   articleMetadata(w,parent);
+  articleCover(w,parent);
   const panel=el('details',null,parent);panel.dataset.publicationEditor='';el('summary','修改这篇文章的状态',panel);
   const form=el('form',null,panel);
   const field=el('label','状态',form), select=el('select',null,field);
@@ -459,8 +490,8 @@ function renderArticleList(found){
     const button=el('button',null,row);
     if(view==='site' && layout==='list' && SiteOrder.items) SiteOrder.attach(row,w.id,w.title);
     button.className='item'+(w.id===selected?' active':'');
-    if(layout==='gallery' && Array.isArray(w.images)){
-      const source=w.images.find(path=>typeof path==='string' && /^assets\/articles\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|webp|gif)$/i.test(path));
+    if(layout==='gallery'){
+      const source=w.cover?.digest ? '/preview-media/'+w.cover.digest : (w.images||[]).find(path=>typeof path==='string' && /^assets\/articles\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|webp|gif)$/i.test(path));
       if(source){
         const image=el('img',null,button);
         image.alt='文章配图预览';image.loading='lazy';

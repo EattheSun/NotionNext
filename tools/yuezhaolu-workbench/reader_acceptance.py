@@ -228,10 +228,10 @@ def audit(expected, fetch, *, workers):
         check('订阅全文与顺序', entry['path'], lambda status, body, entry=entry:
               status == 200 and sha256(body).hexdigest() == entry['sha256'], expectedItemCount=entry['count'])
 
-    sitemap = {item['canonical'] for item in expected['works']} | {'/', '/archive', '/category', '/tag', '/search', '/rss/feed.xml'}
+    sitemap_paths = {item['canonical'] for item in expected['works']} | {'/', '/archive', '/category', '/tag', '/search', '/rss/feed.xml'}
     check('站点地图', '/sitemap.xml', lambda status, body: status == 200 and {
-        urlsplit(node.text).path for node in ET.fromstring(body).findall('.//{*}loc')
-    } == sitemap)
+        node.text for node in ET.fromstring(body).findall('.//{*}loc')
+    } == {route_url(PRODUCTION, path) for path in sitemap_paths})
     check('归档', '/archive', lambda status, body: status == 200 and all(
         item['title'] in unescape(body.decode(errors='replace')) for item in expected['works']
     ))

@@ -1,3 +1,10 @@
+// 与原站 lib/plugins/wordCount.js 保持一致，包括非 BMP 字符的 UTF-16 长度。
+function readingStats(text) {
+  const wordCount = text.replace(/\s+/g, '龘').replace(/[\x00-\xff]/g, 'm')
+    .replace(/m+/g, '*').replace(/龘+/g, '').length
+  return { wordCount, readTime: Math.floor(wordCount / 400) + 1 }
+}
+
 function articleOutline(titles) {
   if (titles.length < 3) return ''
   const escape = value => value.replace(/[&<>]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[char])
@@ -54,11 +61,13 @@ function renderArticle({ body, media, statementHtml, marked, parseFragment, requ
     allowed.has(node.tagName) ? (node.childNodes || []).map(text).join('') : ''
   const outline = articleOutline(chapters.map(text))
   const articleHtml = nodes.map(node => (node === chapters[0] ? outline : '') + safe(node)).join('')
+  const searchText = nodes.map(text).join(' ').replace(/\s+/g, ' ').trim()
   return {
+    ...readingStats(searchText),
     localHtml: '<div class="yuezhao-article">' + articleHtml + statementHtml + '</div>',
-    searchText: nodes.map(text).join(' ').replace(/\s+/g, ' ').trim(),
+    searchText,
     usedMedia
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { articleOutline, renderArticle }
+if (typeof module !== 'undefined') module.exports = { articleOutline, renderArticle, readingStats }

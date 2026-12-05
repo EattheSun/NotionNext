@@ -68,6 +68,19 @@ class ReaderAcceptanceTest(unittest.TestCase):
         self.assertIn('/sitemap.xml',failure)
         self.assertIn('/moon-unregistered-page-9157',requested)
 
+    def test_sitemap_checks_encoded_canonical_urls_and_domain(self):
+        expected = dict(releaseId='a'*64, works=[dict(canonical='/新分类/小记', routes=[], title='小记')],
+                        feeds=[], media=[], homeOrder=[], pageSizes=[0])
+        paths = ['/', '/archive', '/category', '/tag', '/search', '/rss/feed.xml', '/新分类/小记']
+        for host, should_pass in [('https://yuezhaolu.com', True), ('https://example.org', False)]:
+            urls = [route_url(host, path) for path in paths]
+            payload = ('<urlset>' + ''.join('<url><loc>' + url + '</loc></url>' for url in urls)
+                       + '</urlset>').encode()
+            report = audit(expected, lambda path: (200, payload) if path == '/sitemap.xml'
+                           else (404, b''), workers=1)
+            result = next(row for row in report['checks'] if row['path'] == '/sitemap.xml')
+            self.assertEqual(result['passed'], should_pass)
+
     def test_missing_or_mismatched_expected_inventories(self):
         with tempfile.TemporaryDirectory() as temporary:
             p=Path(temporary)/'checklist.json'

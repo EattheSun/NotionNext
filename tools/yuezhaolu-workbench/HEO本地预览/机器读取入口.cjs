@@ -2,7 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const template = fs.readFileSync(path.join(__dirname, '机器读取说明.txt'), 'utf8').trimEnd()
-const canonicalPath = /^\/[a-zA-Z0-9-]+(?:\/[a-zA-Z0-9-]+)*$/
+const canonicalPath = /^\/[\p{L}\p{N}_-]+(?:[ ｜|]+[\p{L}\p{N}_-]+)*(?:\/[\p{L}\p{N}_-]+(?:[ ｜|]+[\p{L}\p{N}_-]+)*)*$/u
 
 function linkTitle(title) {
   return title
@@ -26,4 +26,4 @@ function renderMachineIndex(site, records, entries) {
   return introduction + (links.length ? '\n\n## 当前公开文章与页面\n\n' + links.join('\n') : '') + '\n'
 }
 
-module.exports = { renderMachineIndex }
+module.exports = { renderMachineIndex, canonicalPath }
