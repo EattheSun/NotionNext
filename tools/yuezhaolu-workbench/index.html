@@ -429,6 +429,7 @@ function articleMetadata(w,parent){
 function publicationDetails(w,parent){
   const code=statusOf(w);
   el('h3','官网发布状态',parent);publicationBadge(w,parent,showPublicationEditor);
+  if(w.publicationPropertiesUnverified)el('p','历史发布属性待核对',parent);
   if(w.unpublishedChanges)el('p','本地有尚未发布的修改',parent);
   if(location.protocol==='file:'||!SiteOrder.items)return;
   articleMetadata(w,parent);

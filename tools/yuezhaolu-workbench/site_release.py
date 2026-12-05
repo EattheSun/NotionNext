@@ -28,7 +28,10 @@ def restricted_work_ids(db):
 
 def initialize(db):
     cover_store.initialize(db)
+    db.execute("CREATE TABLE IF NOT EXISTS publication_property_checks(sequence INTEGER PRIMARY KEY, digest TEXT NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS assigned_public_routes(id TEXT PRIMARY KEY, route TEXT NOT NULL UNIQUE, feed_id TEXT NOT NULL)")
+    if "source" not in {row[1] for row in db.execute("PRAGMA table_info(publication_property_checks)")} :
+        db.execute("ALTER TABLE publication_property_checks ADD COLUMN source TEXT")
     db.execute("CREATE TABLE IF NOT EXISTS restricted_articles(id TEXT PRIMARY KEY)")
     db.execute("""CREATE TABLE IF NOT EXISTS article_metadata_versions(
         version INTEGER PRIMARY KEY, id TEXT NOT NULL, summary TEXT NOT NULL, tags TEXT NOT NULL, category TEXT, website_title TEXT)""")

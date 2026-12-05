@@ -113,6 +113,18 @@ def initialize():
                     evidence = 'RSS 原始地址' if row.get('url') == url else '历史文章 ID 与官网路由规则'
                     db.execute("INSERT OR IGNORE INTO historical_routes VALUES(?,?,?,?)",(row['id'],url,evidence,'2026-12-01 快照记录：404'))
 
+        historical = ROOT / '90-工作计划' / '原线上发布属性基准.json'
+        if historical.is_file():
+            baseline = json.loads(historical.read_text())
+            for event in db.execute("""SELECT e.sequence,e.id FROM publication_events e
+                LEFT JOIN publication_property_checks p ON p.sequence=e.sequence
+                WHERE e.status='live' AND COALESCE(p.source,'')='' AND e.sequence=(
+                    SELECT MAX(sequence) FROM publication_events WHERE id=e.id)""").fetchall():
+                values = baseline['works'].get(event['id'])
+                if values is not None:
+                    db.execute("INSERT OR REPLACE INTO publication_property_checks(sequence,digest,source) VALUES(?,?,?)",
+                               (event['sequence'], hash_properties(values), baseline['release']))
+
 
 @lru_cache(maxsize=1)
 def material_routes():
@@ -138,15 +150,39 @@ def article_digest(article, db=None):
     title = website_title(db, article['id'], article['title']) if db is not None else article['title']
     return hashlib.sha256(json.dumps([title,article['body']],ensure_ascii=False).encode()).hexdigest()
 
-def publication_fields(db, article):
+def property_digest(db, work_id, fields=None):
+    fields = current_article_metadata(db, work_id) if fields is None else fields
+    values = [fields.get(key) for key in ('summary', 'tags', 'category', 'slug')]
+    values.append(cover_store.current(db, work_id)['digest'])
+    return hash_properties(values)
+
+
+def hash_properties(values):
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+
+
+def save_property_check(db, sequence, work_id):
+    db.execute("INSERT INTO publication_property_checks(sequence,digest,source) VALUES(?,?,'local-selection')",
+               (sequence, property_digest(db, work_id)))
+
+
+def publication_fields(db, article, metadata=None):
     event = db.execute("SELECT * FROM publication_events WHERE id=? ORDER BY sequence DESC LIMIT 1",(article['id'],)).fetchone()
     status = event['status'] if event else ('unverified' if article['historicalUrl'] else 'draft')
     if event and event['rule_version'] == 1 and status in ('offline','hidden','live'):
         status = 'unverified'
+    changed = False
+    unknown = False
+    if status == 'live':
+        changed = article_digest(article, db) != event['digest']
+        saved = db.execute("SELECT digest FROM publication_property_checks WHERE sequence=? AND COALESCE(source,'')!=''", (event['sequence'],)).fetchone()
+        unknown = saved is None
+        if saved and not changed:
+            changed = property_digest(db, article['id'], metadata) != saved[0]
     return dict(publicationStatus=status,publicationEvidence=event['evidence'] if event else '',
                 publicationCheckedAt=event['checked'] if event else '',
                 publicationManual=bool(event and event['rule_version'] == 3),
-                unpublishedChanges=bool(status=='live' and article_digest(article, db)!=event['digest']))
+                unpublishedChanges=changed, publicationPropertiesUnverified=unknown)
 
 def freeze_preview(db, article):
     files = []
@@ -292,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
                         preview_article = preview_data['articles'][0]
                         if all(preview_article[key] == row[key] for key in ('title', 'body')):
                             row['previewVersion'] = preview_data['version']
-                    row.update(publication_fields(db,row))
+                    row.update(publication_fields(db,row,metadata))
             return self.output(json.dumps(rows,ensure_ascii=False).encode())
         material = material_routes().get(path)
         if material and material.resolve() == material and material.is_file():
@@ -493,8 +529,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not article: return self.send_error(404)
                 if status == "live" and publication[1] in site_release.restricted_work_ids(db):
                     return self.send_error(403)
-                db.execute("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,?,?,?,3)",
+                event = db.execute("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,?,?,?,3)",
                            (publication[1],status,'',article_digest(article, db)))
+                if status == 'live':
+                    save_property_check(db, event.lastrowid, article['id'])
                 fields = publication_fields(db,article)
             return self.output(json.dumps(fields,ensure_ascii=False).encode())
         if self.path == '/api/order':
