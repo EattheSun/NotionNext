@@ -1,0 +1,48 @@
+:root {
+  --ink: #252b2a;
+  --quiet: #596260;
+  --line: #d8dddd;
+  --moon: #f6f8f8;
+  --gold: #c6a85e;
+  --serif: "Songti SC","STSong","Noto Serif CJK SC",serif;
+}
+body { background:var(--moon);color:var(--ink);font-family:system-ui,"PingFang SC",sans-serif }
+header,main { max-width:1440px;padding-inline:clamp(16px,4vw,62px) }
+header { padding-block:15px;border-color:var(--line) }
+header b { display:flex;align-items:center;gap:12px;font-family:var(--serif) }
+header b::before { content:"";width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 30% 28%,#fff 4%,#eee5c9 52%,var(--gold)); }
+h1,h2,h3,summary { font-family:var(--serif) }
+h1 { font-size:clamp(32px,4vw,52px);line-height:1.3;margin:12px 0 22px;letter-spacing:.02em }
+button,.button,select,input,textarea { border-color:#bfc8c6;background:#fff;border-radius:8px }
+button,.button { transition:background-color .13s ease; }
+button:hover,.button:hover { background:#edf1ef }
+:focus-visible { outline:3px solid #526e68;outline-offset:2px }
+button:disabled { opacity:.6;cursor:default }
+.sections { gap:5px;padding:4px;background:#e9eded;border-radius:12px;width:fit-content;max-width:100% }
+.sections button { border:0;background:transparent;font-weight:600 }
+.sections [aria-pressed=true],.primary,#manageSite { background:var(--ink);color:#fff }
+.primary:hover,#manageSite:hover { background:#404a46 }
+#siteTools:not([hidden]) { padding:12px 0 16px }
+nav { background:white;border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:18px }
+section { gap:18px }
+aside,article { border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 5px 20px #202b2808 }
+aside { align-self:start;padding:6px;scrollbar-gutter:stable }
+article { padding:clamp(18px,3vw,38px) }
+.item { border:0;border-bottom:1px solid #edf0ef;line-height:1.5;border-radius:7px }
+.item.active { background:#eef2ef;border-left:3px solid var(--gold) }
+small { color:var(--quiet) }
+details { border-color:var(--line) }
+.metadataChip { background:#edf2ee;color:#344a40;border-color:#b7c8be }
+.metadataTableWrap th { position:sticky;top:0;background:#eff2f1;color:#394541 }
+dialog { border-color:var(--line);border-radius:16px;background:white;color:var(--ink) }
+dialog::backdrop { background:#14201e66 }
+@media(max-width:700px) {
+  header,main {padding-inline:14px}
+  header {align-items:center}
+  .sections {width:100%}
+  .sections button {flex:1;padding:8px 4px;font-size:14px}
+  #siteTools button,#siteTools .button {font-size:14px}
+  nav input {min-width:0;flex-basis:100%}
+  aside {width:100%}
+}
+@media(prefers-reduced-motion:reduce) {button,.button {transition:none}}

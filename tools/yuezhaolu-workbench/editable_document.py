@@ -44,7 +44,7 @@ def initial_body(root, source, title):
     return '# ' + title + '\n'
 
 
-def prepare(db, root, article_id):
+def prepare(db, root, article_id, *, use_template=False):
     file = path(root, article_id)
     row = db.execute('SELECT title,body FROM articles WHERE id=?',(article_id,)).fetchone()
     if row is None:
@@ -52,6 +52,8 @@ def prepare(db, root, article_id):
         source = next((w for w in works if w['id']==article_id),{})
         title = source.get('title') or '未命名文章'
         body = initial_body(root, source, title)
+        if use_template and not source and not file.exists():
+            body += "\n" + (root / "官网文章模板.md").read_text(encoding="utf-8")
         db.execute("INSERT INTO articles(id,title,body,status) VALUES(?,?,?,'draft')",(article_id,title,body))
     else:
         body = row['body']

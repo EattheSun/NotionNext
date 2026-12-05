@@ -6,8 +6,9 @@
 .metadataPicker{min-width:0;margin:0 0 10px;padding:0;border:0}.metadataPicker legend{padding:0}.metadataChoices,.metadataSelected{display:flex;gap:6px;flex-wrap:wrap}.metadataSelected:not(:empty){margin-bottom:6px}.metadataChoices{max-height:160px;overflow:auto;padding:3px}.metadataChip{border-radius:6px;background:#e2ebdf;border-color:#98ab94}.metadataAdd{margin-bottom:6px}.metadataPicker input{width:100%}
 .metadataTableWrap{overflow:auto;max-width:100%}.metadataTableWrap table{border-collapse:collapse;font-size:.9rem}.metadataTableWrap th,.metadataTableWrap td{padding:.45rem;text-align:left;vertical-align:top;border-bottom:1px solid #d9dbd0;min-width:5em}.metadataTableWrap td:first-child,.metadataTableWrap td:last-child{min-width:12em}.metadataTableWrap button{text-align:left}
 </style>
+<link rel="stylesheet" href="workbench-brand.css">
 <header><b>月昭录</b><div class="actions"><button id="backup">导出登记</button><label class="button">导入登记<input hidden type="file" id="restore" accept=".json"></label></div></header>
-<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input id="query" placeholder="搜索标题与正文" aria-label="搜索标题与正文"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="table">文章属性表</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><small id="count"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
+<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="newTemplateDraft">用原文章模板新建</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input type="search" id="query" placeholder="搜索标题、正文、摘要或标签" aria-label="搜索标题、正文、摘要或标签"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="table">文章属性表</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><button id="clearFilters" type="button" hidden>清除筛选</button><small id="count" role="status"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
 <dialog id="navigationDialog" aria-labelledby="navHeading"><h2 id="navHeading">官网导航菜单</h2>
 <form id="navigationForm"><fieldset id="navigationFields"><div id="navigationRows"></div><button type="button" id="addNavigation">添加菜单项</button></fieldset>
 <p role="status" id="navigationStatus"></p><div class="actions"><button type="submit" id="saveNavigation">保存菜单</button><button type="button" id="closeNavigation">关闭</button></div></form></dialog>
@@ -41,15 +42,15 @@
 'use strict';
 const works=window.works||[], key='yuezhaolu-publication-records-v1', $=id=>document.getElementById(id);
 let openingDocument=false;
-async function openSite(id=crypto.randomUUID()){
+async function openSite(id=crypto.randomUUID(),useTemplate=false){
   if(openingDocument)return;
   if(location.protocol==='file:'){
-    $('liveEdit').href='http://127.0.0.1:18763/?document='+encodeURIComponent(id);
+    $('liveEdit').href='http://127.0.0.1:18763/?document='+encodeURIComponent(id)+(useTemplate?'&template=article':'');
     $('siteStart').showModal();return;
   }
   openingDocument=true;
   try{
-    const response=await fetch('/api/open-document/'+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const response=await fetch('/api/open-document/'+encodeURIComponent(id)+(useTemplate?'/article-template':''),{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     if(!response.ok)throw Error();
     say('已在 Finder 中选中文稿。');
     await SiteOrder.load();
@@ -57,6 +58,7 @@ async function openSite(id=crypto.randomUUID()){
   finally{openingDocument=false;}
 }
 $('manageSite').onclick=()=>openSite();
+$('newTemplateDraft').onclick=()=>openSite(crypto.randomUUID(),true);
 let receiptRequest=0;
 function receiptLabel(receipt){
   if(!/^[a-f0-9]{64}$/.test(receipt?.releaseId)||!Number.isInteger(receipt.articleCount)||receipt.articleCount<0)throw Error('回执不完整，请重新核对版本。');
@@ -495,11 +497,18 @@ function renderArticleList(found){
   }
 }
 
+$('clearFilters').onclick=()=>{
+  for(const id of ['query','filter','stateFilter','siteCategory','siteTag']) $(id).value='';
+  render();
+  $('query').focus();
+};
 function render(){$('siteLayout').hidden=view!=='site';$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,title:a.sourceTitle??a.title,source:'本地官网文章'})))  : works.filter(inView);
 const category=websiteFilter('siteCategory','全部分类',view==='site'?candidates.map(w=>w.category):[]);
 const tag=websiteFilter('siteTag','全部标签',view==='site'?candidates.flatMap(w=>Array.isArray(w.tags)?w.tags:[]):[]);
-const found=candidates.filter(w=>(!category||w.category===category)&&(!tag||Array.isArray(w.tags)&&w.tags.includes(tag))&&(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&(w.title+' '+w.body).toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
-$('count').textContent=found.length+' 篇作品';renderArticleList(found);
+const found=candidates.filter(w=>(!category||w.category===category)&&(!tag||Array.isArray(w.tags)&&w.tags.includes(tag))&&(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&[w.title,w.body,w.summary,...(Array.isArray(w.tags)?w.tags:[])].filter(Boolean).join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
+const filtering=Boolean($('query').value.trim()||$('filter').value||(view==='site'&&($('stateFilter').value||category||tag)));
+$('clearFilters').hidden=!filtering;
+$('count').textContent=filtering?'找到 '+found.length+' / '+candidates.length+' 篇作品':found.length+' 篇作品';renderArticleList(found);
 const d=$('detail');d.replaceChildren();const w=found.find(x=>x.id===selected);if(!w){el('p','没有找到符合条件的作品。',d);return}el('small',w.source+(w.date?' · '+w.date:' · 发布日期待核'),d);el('h2',w.title,d);
 const association=el('details',null,d);el('summary','作品标识与关联版本',association);
 el('small',w.id,association);
@@ -547,6 +556,6 @@ const documentId=new URLSearchParams(location.search).get('document');
 if(location.protocol!=='file:' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(documentId||'')){
   document.querySelector('[data-view="site"]').click();
   const openRequested=el('button','在 Finder 中显示所选文稿',$('siteTools'));
-  openRequested.onclick=()=>openSite(documentId);
+  openRequested.onclick=()=>openSite(documentId,new URLSearchParams(location.search).get('template')==='article');
 }
 </script></html>

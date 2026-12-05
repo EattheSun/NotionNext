@@ -333,12 +333,12 @@ class Handler(BaseHTTPRequestHandler):
             version = snapshot['version']
             base = '/preview/'+preview[1]+'/v/'+version+'/'
             return self.output(json.dumps(dict(version=version,previewUrl=base,manifestUrl=base+'manifest.json')).encode())
-        match = re.fullmatch('/api/open-document/('+editable_document.UUID+')',self.path)
+        match = re.fullmatch('/api/open-document/('+editable_document.UUID+')(/article-template)?',self.path)
         if not match:
             return self.send_error(404)
         try:
             with database() as db:
-                file = editable_document.prepare(db, ROOT, match[1])
+                file = editable_document.prepare(db, ROOT, match[1], use_template=bool(match[2]))
             editable_document.launch(file)
             self.output(json.dumps({'id':match[1],'path':str(file)}).encode())
         except (OSError,ValueError,editable_document.subprocess.SubprocessError):
