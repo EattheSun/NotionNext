@@ -4,6 +4,7 @@ import re
 import sqlite3
 import sys
 import hashlib
+from datetime import date
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -37,9 +38,18 @@ def current_article_metadata(db, article_id):
     work = works.get(article_id, {})
     inherited = {'category': work.get('category', ''), **baseline.get(work.get('notionId'), {})}
     result = site_release.article_metadata(db, article_id, inherited)
+    result['publishDate'] = publication_day(db, article_id, result, inherited, work)
     row = db.execute("SELECT title FROM articles WHERE id=?", (article_id,)).fetchone()
     result["title"] = website_title(db, article_id, row["title"])
     return result
+
+
+def publication_day(db, article_id, fields, inherited, work):
+    day = fields['publishDateOverride'] or inherited.get('publishDate') or work.get('date')
+    if not day:
+        day = db.execute("SELECT MIN(checked) FROM publication_events WHERE id=? AND status='live'",
+                         (article_id,)).fetchone()[0]
+    return (day or '')[:10]
 
 
 def saved_metadata_options(db):
@@ -156,6 +166,8 @@ def property_digest(db, work_id, fields=None):
     fields = current_article_metadata(db, work_id) if fields is None else fields
     values = [fields.get(key) for key in ('summary', 'tags', 'category', 'slug')]
     values.append(cover_store.current(db, work_id)['digest'])
+    if fields['publishDateOverride']:
+        values.append(fields['publishDateOverride'])
     return hash_properties(values)
 
 
@@ -324,10 +336,7 @@ class Handler(BaseHTTPRequestHandler):
                     inherited = {'category': work.get('category', ''), **baseline.get(work.get('notionId'), {})}
                     metadata = site_release.article_metadata(db, row['id'], inherited)
                     row.update(category=metadata['category'], tags=metadata['tags'], summary=metadata['summary'])
-                    row['date'] = (inherited.get('publishDate') or work.get('date') or '')[:10]
-                    if not row['date']:
-                        first_live = db.execute("SELECT MIN(checked) FROM publication_events WHERE id=? AND status='live'", (row['id'],)).fetchone()[0]
-                        row['date'] = (first_live or '')[:10]
+                    row['date'] = publication_day(db, row['id'], metadata, inherited, work)
                     row['cover'] = cover_store.current(db, row['id'])
                     row['sourceTitle'] = row['title']
                     row['title'] = website_title(db, row['id'], row['title'])
@@ -445,6 +454,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError
                 if 'category' in values and not isinstance(values['category'], str):
                     raise ValueError
+                if 'publishDateOverride' in values:
+                    day = values['publishDateOverride']
+                    if not isinstance(day, str) or (day and date.fromisoformat(day).isoformat() != day):
+                        raise ValueError
                 if any(not isinstance(t,str) or not t.strip() for t in tags):
                     raise ValueError
                 tags = list(dict.fromkeys(t.strip() for t in tags))
@@ -460,9 +473,10 @@ class Handler(BaseHTTPRequestHandler):
                 category = values.get('category', current['category']).strip()
                 title = values.get("title", current["title"]).strip()
                 slug = values.get("slug", current.get("slug", "")).strip()
-                row = db.execute("INSERT INTO article_metadata_versions(id,summary,tags,category,website_title,slug) VALUES(?,?,?,?,?,?)",
-                                 (metadata[1],summary,json.dumps(tags,ensure_ascii=False),category,title,slug))
-                result = dict(version=row.lastrowid,summary=summary,tags=tags,category=category,title=title,slug=slug)
+                day = values.get('publishDateOverride', current['publishDateOverride'])
+                db.execute("INSERT INTO article_metadata_versions(id,summary,tags,category,website_title,slug,publish_day) VALUES(?,?,?,?,?,?,?)",
+                           (metadata[1],summary,json.dumps(tags,ensure_ascii=False),category,title,slug,day))
+                result = current_article_metadata(db, metadata[1])
             return self.output(json.dumps(result,ensure_ascii=False).encode())
         if self.path == '/api/site-navigation':
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:

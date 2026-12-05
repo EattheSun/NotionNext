@@ -41,6 +41,8 @@ def initialize(db):
         db.execute("ALTER TABLE article_metadata_versions ADD COLUMN website_title TEXT")
     if "slug" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
         db.execute("ALTER TABLE article_metadata_versions ADD COLUMN slug TEXT DEFAULT ''")
+    if "publish_day" not in {row[1] for row in db.execute("PRAGMA table_info(article_metadata_versions)")}:
+        db.execute("ALTER TABLE article_metadata_versions ADD COLUMN publish_day TEXT DEFAULT ''")
     db.execute("CREATE INDEX IF NOT EXISTS metadata_by_article ON article_metadata_versions(id,version)")
 
     db.execute("""
@@ -104,11 +106,11 @@ def _metadata(root, candidate):
 
 
 def article_metadata(db, article_id, inherited):
-    row = db.execute("SELECT version,summary,tags,category,slug FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
+    row = db.execute("SELECT version,summary,tags,category,slug,publish_day FROM article_metadata_versions WHERE id=? ORDER BY version DESC LIMIT 1", (article_id,)).fetchone()
     category = inherited.get("category") or ""
     if row:
-        return dict(version=row[0], slug=row[4] or "", summary=row[1], tags=json.loads(row[2]), category=category if row[3] is None else row[3])
-    return dict(version=0, slug='', summary=inherited.get('summary') or '', tags=inherited.get('tags') or [], category=category)
+        return dict(version=row[0], slug=row[4] or "", summary=row[1], tags=json.loads(row[2]), category=category if row[3] is None else row[3], publishDateOverride=row[5] or '')
+    return dict(version=0, slug='', summary=inherited.get('summary') or '', tags=inherited.get('tags') or [], category=category, publishDateOverride='')
 
 
 CATEGORY_PREFIXES = {
@@ -283,6 +285,8 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
             identity = _identity(article, works, baseline, feed_ids)
             fields = article_metadata(db, article['id'], identity)
             identity.update(summary=fields['summary'], tags=fields['tags'], category=fields['category'])
+            if fields['publishDateOverride']:
+                identity['publishDate'] = fields['publishDateOverride'] + 'T00:00:00Z'
             if not article['historicalUrl'] and not works.get(article['id'], {}).get('notionId'):
                 identity['canonicalPath'], identity['feedId'] = _assign_local_route(
                     db, article['id'], fields['category'], fields.get('slug', ''), output, baseline)

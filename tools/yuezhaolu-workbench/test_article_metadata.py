@@ -1,4 +1,5 @@
 """使用临时数据库、合成文章与实际 HTTP 和发布生成器验证官网字段。"""
+from email.utils import parsedate_to_datetime
 import http.client
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import threading
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
+from xml.etree import ElementTree
 
 import local_server as server
 import site_release as release
@@ -72,14 +74,27 @@ class MetadataTest(unittest.TestCase):
                         records = json.loads(path.read_text())
                         self.assertEqual([r['workId'] for r in records], [work])
                         self.assertEqual(records[0]['href'], '/test/read')
+                        feed_dir = path.parents[2] / 'public' / 'rss'
+                        item, = json.loads((feed_dir / 'feed.json').read_text())['items']
+                        rss_item, = ElementTree.parse(feed_dir / 'feed.xml').findall('./channel/item')
+                        atom_item, = ElementTree.parse(feed_dir / 'atom.xml').findall('{*}entry')
+                        self.assertEqual(item['date_published'], records[0]['publishDate'])
+                        self.assertEqual(item['id'], rss_item.findtext('guid'))
+                        self.assertEqual(item['id'], atom_item.findtext('{*}id'))
+                        self.assertEqual(
+                            parsedate_to_datetime(rss_item.findtext('pubDate')).date().isoformat(),
+                            records[0]['publishDay'],
+                        )
+                        self.assertEqual(atom_item.findtext('{*}updated'), item['date_modified'])
                         return records[0]
 
                     try:
-                        self.assertEqual(request('GET'), (200, dict(title='示例', slug='', category='历史分类', summary='历史摘要', tags=['历史'], version=0)))
+                        self.assertEqual(request('GET'), (200, dict(title='示例', slug='', category='历史分类', summary='历史摘要', tags=['历史'], version=0, publishDate='2020-01-01', publishDateOverride='')))
                         self.assertEqual(request('GET', key=hidden)[1]['category'], '作品分类')
                         edit = dict(version=0, slug='hello-world', title='官网专用标题', category='新分类', summary='新摘要', tags=[' 专题 ', '专题'])
                         self.assertEqual(request('PUT', dict(edit, slug='../admin'))[0], 400)
-                        code, saved = request('PUT', edit)
+                        self.assertEqual(request('PUT', dict(edit, publishDateOverride='2026-02-30'))[0], 400)
+                        code, saved = request('PUT', dict(edit, publishDateOverride='2024-02-29'))
                         self.assertEqual(code, 200)
                         self.assertEqual(saved['slug'], 'hello-world')
                         self.assertEqual(request('GET'), (200, saved))
@@ -93,6 +108,7 @@ class MetadataTest(unittest.TestCase):
                         listed = {r['id']:r for r in request('GET', key=None)[1]}
                         self.assertEqual(listed[work]['title'], '官网专用标题')
                         self.assertEqual(listed[work]['sourceTitle'], '示例')
+                        self.assertEqual(listed[work]['date'], '2024-02-29')
                         self.assertEqual((listed[work]['category'], listed[work]['tags']), ('新分类', ['专题']))
                         new_id = str(uuid4())
                         with server.database() as db:
@@ -102,6 +118,7 @@ class MetadataTest(unittest.TestCase):
                         published = generate()
                         self.assertEqual((published['summary'], published['tags']), ('新摘要', ['专题']))
                         self.assertEqual(published['title'], '官网专用标题')
+                        self.assertEqual(published['publishDay'], '2024-02-29')
                         with server.database() as db:
                             original = db.execute('SELECT title,body FROM articles WHERE id=?', (work,)).fetchone()
                             self.assertEqual(tuple(original), ('示例', '公开测试正文'))
@@ -110,7 +127,12 @@ class MetadataTest(unittest.TestCase):
                         self.assertEqual(saved['title'], '官网专用标题')
                         self.assertEqual(saved['category'], '新分类')
                         self.assertEqual(saved['slug'], 'hello-world')
-                        self.assertEqual(request('PUT', dict(category='', version=saved['version'], summary='', tags=[]))[0], 200)
+                        self.assertEqual(saved['publishDateOverride'], '2024-02-29')
+                        code, restored = request('PUT', dict(category='', version=saved['version'], summary='', tags=[], publishDateOverride=''))
+                        self.assertEqual((code, restored['publishDate']), (200, '2020-01-01'))
+                        baseline = generate()
+                        self.assertEqual(baseline['publishDay'], '2020-01-01')
+                        self.assertEqual(baseline['feedId'], published['feedId'])
                         self.assertEqual(request('GET', path=options_path), (200, expected_options))
                         settings_path = '/api/site-settings'
                         _, settings = request('GET', path=settings_path)

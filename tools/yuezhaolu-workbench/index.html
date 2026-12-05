@@ -488,6 +488,8 @@ function articleMetadata(w,parent){
   const title=el('input',null,el('label','官网标题',form));title.required=true;
   const slug=el('input',null,el('label','新文章网址短名（可选，已有网址保持原样）',form));
   slug.placeholder='例如 ai-build-my-website';slug.pattern='[a-zA-Z0-9_\\-]+';
+  const published=el('input',null,el('label','指定官网发布日期',form));published.type='date';
+  const publishHint=el('small','留空沿用原登记日期。',form);
   const category=metadataPicker(form,'分类',false);
   const summary=el('textarea',null,el('label','摘要',form));
   const tags=metadataPicker(form,'标签',true);
@@ -497,23 +499,25 @@ function articleMetadata(w,parent){
   const url='/api/article-metadata/'+encodeURIComponent(w.id);
   panel.ontoggle=async()=>{
     if(!panel.open || version!==null)return;
-    title.disabled=slug.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=true;
+    title.disabled=slug.disabled=published.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=true;
     try{
       const [response,catalog]=await Promise.all([fetch(url),fetch('/api/article-metadata-options')]);
       if(!response.ok||!catalog.ok)throw Error();
       const [fields,options]=await Promise.all([response.json(),catalog.json()]);
       slug.value=fields.slug||'';title.value=fields.title;summary.value=fields.summary;version=fields.version;
+      published.value=fields.publishDateOverride||'';
+      publishHint.textContent=(fields.publishDate?'当前发布日期 '+fields.publishDate+'。':'')+'留空沿用原登记日期。';
       const articles=SiteOrder.items||[];
       category.set([...(options.categories),...articles.map(item=>item.category)],fields.category?[fields.category]:[]);
       tags.set([...(options.tags),...articles.flatMap(item=>item.tags||[])],fields.tags);
-      title.disabled=slug.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=false;hint.textContent='';
+      title.disabled=slug.disabled=published.disabled=category.group.disabled=summary.disabled=tags.group.disabled=save.disabled=false;hint.textContent='';
     }catch{hint.textContent='读取失败，请收起后重试。'}
   };
   form.onsubmit=async event=>{
     event.preventDefault();save.disabled=true;
     try{
       const response=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version,title:title.value,slug:slug.value.trim(),category:category.values[0]||'',summary:summary.value,tags:tags.values})});
+        body:JSON.stringify({version,title:title.value,slug:slug.value.trim(),publishDateOverride:published.value,category:category.values[0]||'',summary:summary.value,tags:tags.values})});
       if(response.status===409){hint.textContent='另一窗口已修改，请复制当前输入后刷新核对。';return;}
       if(!response.ok)throw Error();
       const fields=await response.json();version=fields.version;await SiteOrder.load();say('官网文章属性已保存。');
