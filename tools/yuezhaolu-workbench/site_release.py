@@ -227,7 +227,7 @@ def _copy_frozen_media(db, directory, snapshot):
             target.write_bytes(asset['data'])
 
 
-def generate(db, root, settings, get_publication, freeze_preview, *, candidate=None, output=None, node=None, allow_empty_preview=False):
+def generate(db, root, settings, get_publication, freeze_preview, *, candidate=None, output=None, node=None, allow_empty_preview=False, exclude_restricted=False):
     """调用方持有写事务，保证排序、设置、状态及稿件来自同一读取时点。"""
     candidate = candidate or _candidate(root)
     output = output or (root.parent / "月昭录官网隔离发布")
@@ -245,7 +245,10 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
         ORDER BY position IS NULL, position, articles.rowid
     """).fetchall()
     selected = [article for article in articles if get_publication(db, article)['publicationStatus'] == 'live']
-    if restricted_work_ids(db).intersection(article['id'] for article in selected):
+    restricted = restricted_work_ids(db)
+    if exclude_restricted:
+        selected = [article for article in selected if article['id'] not in restricted]
+    if restricted.intersection(article['id'] for article in selected):
         raise ReleaseError("上线清单包含原库设有密码的文章，请先将受限稿移出公开清单。")
     previous = latest_receipt(db)
     if not selected and not previous and not allow_empty_preview:

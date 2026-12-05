@@ -1,0 +1,90 @@
+"""验证同步的事务边界、失败重试、重启、并发编辑与撤下。"""
+from contextlib import closing
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import json
+import uuid
+
+import local_server as s
+import sync_queue as q
+
+
+class QueueTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.root_patch = patch.object(s, 'ROOT', self.root)
+        self.root_patch.start()
+        self.addCleanup(self.root_patch.stop)
+        (self.root/'data.js').write_text('items=[]')
+        self.key = str(uuid.uuid4())
+        self.metadata = patch.object(s.site_release, '_metadata', return_value=({}, {}, {}))
+        self.metadata.start()
+        self.addCleanup(self.metadata.stop)
+        s.initialize()
+        self.release = 'b'*64
+        self.built = []
+        self.sent = []
+
+    def insert(self, sql, params=()):
+        with closing(s.database()) as db, db:
+            db.execute(sql, params)
+
+    def state(self):
+        with closing(s.database()) as db:
+            return q.status(db, True)
+
+    def build(self, db):
+        self.built.append(1)
+        return self.release
+
+    def send(self, release, generation):
+        self.sent.append((release, generation))
+
+    def test_atomic_retry_and_concurrent_edit(self):
+        self.insert("INSERT INTO articles VALUES(?,?,?,?)", (self.key,'测试','稿件','draft'))
+        self.assertEqual(self.state()['generation'],0)
+        with closing(s.database()) as db:
+            db.execute("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,'live','','',3)", (self.key,))
+            db.rollback()
+        self.assertEqual(self.state()['generation'],0)
+        self.insert("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,'live','','',3)", (self.key,))
+        fail = lambda *args: (_ for _ in ()).throw(ConnectionError())
+        q.process(s.database, self.build, fail)
+        self.assertEqual(self.state()['state'],'failed')
+        self.insert("UPDATE public_sync_queue SET retry_at=0")
+        s.initialize()
+        def send_and_edit(release,generation):
+            self.send(release,generation)
+            self.insert("UPDATE articles SET body='新文' WHERE id=?", (self.key,))
+        q.process(s.database,self.build,send_and_edit)
+        self.assertEqual(self.state()['state'],'pending')
+        q.process(s.database,self.build,self.send)
+        self.assertEqual((len(self.built), self.sent), (2, [(self.release,1),(self.release,2)]))
+        self.assertEqual(self.state()['verifiedGeneration'],2)
+        self.assertFalse(q.process(s.database,self.build,self.send))
+
+    def test_restricted_and_empty_publication(self):
+        real = Path(s.__file__).resolve().parent
+        (self.root/'隔离发布包.cjs').symlink_to(real/'隔离发布包.cjs')
+        self.insert("INSERT INTO articles VALUES(?,?,?,?)",(self.key,'测试','公开正文','ready'))
+        self.insert("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,'live','','',3)",(self.key,))
+        def generate(db):
+            result = s.site_release.generate(db, self.root, s.site_settings(db), s.publication_fields, s.freeze_preview,
+                candidate=s.site_release._candidate(real), output=self.root/'output', allow_empty_preview=True, exclude_restricted=True)
+            return result['releaseId']
+        def entries():
+            self.assertTrue(q.process(s.database, generate, self.send))
+            self.assertEqual(self.state()['state'],'verified')
+            bundle = self.root/'output'/self.state()['releaseId']
+            return json.loads((bundle/'manifest.json').read_text())['entries']
+        self.assertEqual(len(entries()),1)
+        self.insert('INSERT INTO restricted_articles VALUES(?)',(self.key,))
+        self.assertEqual(entries(),[])
+        self.insert('DELETE FROM restricted_articles WHERE id=?',(self.key,))
+        self.assertEqual(len(entries()),1)
+        self.insert("INSERT INTO publication_events(id,status,evidence,digest,rule_version) VALUES(?,'hidden','','',3)",(self.key,))
+        self.assertEqual(entries(),[])

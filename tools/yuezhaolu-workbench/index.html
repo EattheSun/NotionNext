@@ -8,7 +8,7 @@
 </style>
 <link rel="stylesheet" href="workbench-brand.css">
 <header><b>月昭录</b><div class="actions"><button id="backup">导出登记</button><label class="button">导入登记<input hidden type="file" id="restore" accept=".json"></label></div></header>
-<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="newTemplateDraft">用原文章模板新建</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input type="search" id="query" placeholder="搜索标题、正文、摘要或标签" aria-label="搜索标题、正文、摘要或标签"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="table">文章属性表</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><button id="clearFilters" type="button" hidden>清除筛选</button><small id="count" role="status"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
+<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="newTemplateDraft">用原文章模板新建</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><span id="siteSyncStatus" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input type="search" id="query" placeholder="搜索标题、正文、摘要或标签" aria-label="搜索标题、正文、摘要或标签"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="table">文章属性表</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><button id="clearFilters" type="button" hidden>清除筛选</button><small id="count" role="status"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
 <dialog id="navigationDialog" aria-labelledby="navHeading"><h2 id="navHeading">官网导航菜单</h2>
 <form id="navigationForm"><fieldset id="navigationFields"><div id="navigationRows"></div><button type="button" id="addNavigation">添加菜单项</button></fieldset>
 <p role="status" id="navigationStatus"></p><div class="actions"><button type="submit" id="saveNavigation">保存菜单</button><button type="button" id="closeNavigation">关闭</button></div></form></dialog>
@@ -59,6 +59,36 @@ async function openSite(id=crypto.randomUUID(),useTemplate=false){
 }
 $('manageSite').onclick=()=>openSite();
 $('newTemplateDraft').onclick=()=>openSite(crypto.randomUUID(),true);
+let syncStatusRequest = 0;
+async function loadSyncStatus() {
+  if (view !== 'site' || document.hidden || location.protocol === 'file:') return;
+  const request = ++syncStatusRequest;
+  let message;
+  try {
+    const response = await fetch('/api/site-sync', {cache:'no-store'});
+    if (!response.ok) throw Error();
+    const {state, target} = await response.json();
+    const destination = target === 'production' ? '官网' : target === 'isolated' ? '隔离站' : '';
+    if (!destination) {
+      message = '本地保存 · 尚未连接同步目标';
+    } else {
+      message = ({
+        idle: destination + '同步 · 暂无变更',
+        pending: '已保存到本地 · 等待同步至' + destination,
+        syncing: '正在同步至' + destination,
+        failed: destination + '同步失败 · 等待重试',
+        verified: destination + '已生效'
+      })[state];
+      if (!message) throw Error();
+    }
+  } catch {
+    message = '暂时无法读取同步状态';
+  }
+  const label = $('siteSyncStatus');
+  if (request === syncStatusRequest && label.textContent !== message) label.textContent = message;
+}
+setInterval(loadSyncStatus, 3000);
+document.addEventListener('visibilitychange', loadSyncStatus);
 let receiptRequest=0;
 function receiptLabel(receipt){
   if(!/^[a-f0-9]{64}$/.test(receipt?.releaseId)||!Number.isInteger(receipt.articleCount)||receipt.articleCount<0)throw Error('回执不完整，请重新核对版本。');
@@ -459,7 +489,7 @@ function refreshSources(){
   for(const source of new Set(works.filter(inView).map(w=>w.source))) select.add(new Option(source,source));
 }
 for(const button of document.querySelectorAll('[data-view]')) button.onclick=()=>{
-  view=button.dataset.view;if(view==='site')loadReleaseReceipt();if(view!=='wechat' && location.protocol!=='file:') SiteOrder.load();
+  view=button.dataset.view;if(view==='site'){loadReleaseReceipt();loadSyncStatus();}if(view!=='wechat' && location.protocol!=='file:') SiteOrder.load();
   for(const other of document.querySelectorAll('[data-view]')) other.setAttribute('aria-pressed',String(other===button));
   refreshSources();render();
 };

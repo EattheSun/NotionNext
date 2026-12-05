@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, unquote, urljoin
 from functools import lru_cache
 import mimetypes
+import sync_queue
 import cover_store
 import editable_document
 import site_release
@@ -124,6 +125,7 @@ def initialize():
                 if values is not None:
                     db.execute("INSERT OR REPLACE INTO publication_property_checks(sequence,digest,source) VALUES(?,?,?)",
                                (event['sequence'], hash_properties(values), baseline['release']))
+        sync_queue.initialize(db)
 
 
 @lru_cache(maxsize=1)
@@ -218,6 +220,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed(): return self.send_error(403)
         path = unquote(urlsplit(self.path).path)
+        if path == '/api/site-sync':
+            with database() as db:
+                result = sync_queue.status(db, sync_queue.configuration())
+            return self.output(json.dumps(result, ensure_ascii=False).encode())
         if path == '/api/article-metadata-options':
             with database() as db:
                 result = saved_metadata_options(db)
@@ -569,6 +575,31 @@ class Handler(BaseHTTPRequestHandler):
             db.execute('INSERT OR REPLACE INTO articles VALUES(?,?,?,?)',values)
         self.output(json.dumps(dict(zip(('id','title','body','status'),values))).encode())
 
+def start_isolated_sync():
+    config = sync_queue.configuration()
+    if not config:
+        return
+    import public_sync
+    endpoint, token = config
+    output = ROOT.parent / '月昭录官网隔离发布'
+
+    def build(db):
+        receipt = site_release.generate(db, ROOT, site_settings(db), publication_fields, freeze_preview,
+                                        output=output, allow_empty_preview=True, exclude_restricted=True)
+        return receipt['releaseId']
+
+    def send(release, generation):
+        previous = public_sync.status(endpoint, token)
+        public_sync.send_release(output/release, endpoint, token, expected_previous=previous.get('releaseId'),
+                                 generation=generation)
+        latest = public_sync.status(endpoint, token)
+        if latest.get('releaseId') != release or latest.get('generation') != generation or latest.get('verified') is not True:
+            raise ValueError('隔离接收端回读未匹配本次选集')
+
+    sync_queue.start(ROOT, database, build, send, lambda db: editable_document.synchronize(db, ROOT))
+
+
 if __name__ == '__main__':
     initialize()
+    start_isolated_sync()
     HTTPServer(('127.0.0.1',PORT),Handler).serve_forever()
