@@ -236,8 +236,10 @@ class Handler(BaseHTTPRequestHandler):
             with database() as db:
                 return self.output(json.dumps(cover_store.catalog(db), ensure_ascii=False).encode())
         if path == '/api/site-sync':
+            config = sync_queue.configuration()
             with database() as db:
-                result = sync_queue.status(db, sync_queue.configuration())
+                result = sync_queue.status(db, config)
+            result = sync_queue.confirm_reader(result, config)
             return self.output(json.dumps(result, ensure_ascii=False).encode())
         if path == '/api/article-metadata-options':
             with database() as db:

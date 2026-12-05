@@ -44,6 +44,28 @@ class QueueTest(unittest.TestCase):
     def send(self, release, generation):
         self.sent.append((release, generation))
 
+    def test_saved_receipt_must_match_receiver(self):
+        config = ('http://127.0.0.1:12345', 'test-only-token')
+        self.insert("""UPDATE public_sync_queue SET generation=2, verified=2,
+                       phase='verified', previous_receipt=?""", (self.release,))
+        saved = self.state()
+        remote = dict(releaseId=self.release, generation=2, verified=True)
+        with patch.object(q.public_sync, 'status', return_value=remote) as read:
+            self.assertEqual(q.confirm_reader(saved, config), saved)
+            read.assert_called_once_with(*config, timeout=1)
+            read.return_value = dict(remote, releaseId='c'*64, generation=3)
+            self.assertEqual(q.confirm_reader(saved, config)['state'], 'changed')
+            read.return_value = dict(remote, generation=4)
+            self.assertEqual(q.confirm_reader(saved, config)['state'], 'changed')
+            read.return_value = dict(remote, verified=False)
+            self.assertEqual(q.confirm_reader(saved, config)['state'], 'changed')
+            read.side_effect = TimeoutError()
+            self.assertEqual(q.confirm_reader(saved, config)['state'], 'unreachable')
+            read.reset_mock()
+            self.assertEqual(q.confirm_reader(dict(saved, state='pending'), config)['state'], 'pending')
+            read.assert_not_called()
+        self.assertEqual(self.state(), saved)
+
     def test_atomic_retry_and_concurrent_edit(self):
         self.insert("INSERT INTO articles VALUES(?,?,?,?)", (self.key,'测试','稿件','draft'))
         self.assertEqual(self.state()['generation'],0)

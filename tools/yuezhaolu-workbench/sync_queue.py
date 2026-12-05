@@ -9,6 +9,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import public_sync
+
 
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS public_sync_queue(
@@ -53,6 +55,21 @@ def status(db, configured):
     row = db.execute('SELECT * FROM public_sync_queue WHERE singleton=1').fetchone()
     return dict(state=row['phase'], target='isolated' if configured else None, generation=row['generation'],
                 verifiedGeneration=row['verified'], releaseId=row['previous_receipt'], error=row['error'], verifiedAt=row['verified_at'])
+
+
+def confirm_reader(result, config):
+    if not config or result['state'] != 'verified':
+        return result
+    try:
+        receipt = public_sync.status(*config, timeout=1)
+        if not isinstance(receipt, dict):
+            raise ValueError('接收端回执格式无效')
+    except (OSError, ValueError):
+        return dict(result, state='unreachable')
+    if (receipt.get('verified') is not True or receipt.get('releaseId') != result['releaseId']
+            or receipt.get('generation') != result['verifiedGeneration']):
+        return dict(result, state='changed')
+    return result
 
 
 def process(database, build, send):

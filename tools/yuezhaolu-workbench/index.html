@@ -78,7 +78,9 @@ async function loadSyncStatus() {
         pending: '已保存到本地 · 等待同步至' + destination,
         syncing: '正在同步至' + destination,
         failed: destination + '同步失败 · 等待重试',
-        verified: destination + '已生效'
+        verified: destination + '已生效',
+        changed: destination + '当前版本与本地回执不同',
+        unreachable: '暂时无法确认' + destination + '的生效版本'
       })[state];
       if (!message) throw Error();
     }

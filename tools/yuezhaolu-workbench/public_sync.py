@@ -27,18 +27,18 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(receiver_url, route, token, payload=None):
+def request(receiver_url, route, token, payload=None, *, timeout=240):
     target = urlsplit(receiver_url)
     if target.scheme != 'http' or target.hostname != '127.0.0.1' or target.username or target.password or target.path not in ('', '/') or target.query or target.fragment:
         raise ValueError('需要隔离接收器回环地址')
     headers = {'Authorization': 'Bearer '+token, 'Content-Type': 'application/json'}
     req = Request(receiver_url.rstrip('/')+route, data=json.dumps(payload).encode() if payload else None, headers=headers)
-    with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=240) as response:
+    with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=timeout) as response:
         return json.load(response)
 
 
-def status(receiver_url, token):
-    return request(receiver_url, '/sync/status', token)
+def status(receiver_url, token, *, timeout=240):
+    return request(receiver_url, '/sync/status', token, timeout=timeout)
 
 
 def send_release(bundle_path, receiver_url, token, expected_previous=None, generation=None):
