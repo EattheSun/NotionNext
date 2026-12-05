@@ -52,7 +52,7 @@ class QueueTest(unittest.TestCase):
         remote = dict(releaseId=self.release, generation=2, verified=True)
         with patch.object(q.public_sync, 'status', return_value=remote) as read:
             self.assertEqual(q.confirm_reader(saved, config), saved)
-            read.assert_called_once_with(*config, timeout=1)
+            read.assert_called_once_with(*config, timeout=4)
             read.return_value = dict(remote, releaseId='c'*64, generation=3)
             self.assertEqual(q.confirm_reader(saved, config)['state'], 'changed')
             read.return_value = dict(remote, generation=4)

@@ -60,10 +60,10 @@ async function openSite(id=crypto.randomUUID(),useTemplate=false){
 }
 $('manageSite').onclick=()=>openSite();
 $('newTemplateDraft').onclick=()=>openSite(crypto.randomUUID(),true);
-let syncStatusRequest = 0;
+let syncStatusPending = false;
 async function loadSyncStatus() {
-  if (view !== 'site' || document.hidden || location.protocol === 'file:') return;
-  const request = ++syncStatusRequest;
+  if (syncStatusPending || view !== 'site' || document.hidden || location.protocol === 'file:') return;
+  syncStatusPending = true;
   let message;
   try {
     const response = await fetch('/api/site-sync', {cache:'no-store'});
@@ -86,9 +86,11 @@ async function loadSyncStatus() {
     }
   } catch {
     message = '暂时无法读取同步状态';
+  } finally {
+    syncStatusPending = false;
   }
   const label = $('siteSyncStatus');
-  if (request === syncStatusRequest && label.textContent !== message) label.textContent = message;
+  if (view === 'site' && label.textContent !== message) label.textContent = message;
 }
 setInterval(loadSyncStatus, 3000);
 document.addEventListener('visibilitychange', loadSyncStatus);

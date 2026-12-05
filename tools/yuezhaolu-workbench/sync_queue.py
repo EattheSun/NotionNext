@@ -61,7 +61,7 @@ def confirm_reader(result, config):
     if not config or result['state'] != 'verified':
         return result
     try:
-        receipt = public_sync.status(*config, timeout=1)
+        receipt = public_sync.status(*config, timeout=4)
         if not isinstance(receipt, dict):
             raise ValueError('接收端回执格式无效')
     except (OSError, ValueError):
