@@ -393,29 +393,76 @@ function articleCover(w,parent){
   const panel=el('details',null,parent);
   el('summary','官网文章封面',panel);
   const image=el('img',null,panel);
-  image.alt='当前自选封面';image.style.maxWidth='min(100%, 20rem)';
+  image.alt='文章封面预览';image.style.maxWidth='min(100%, 20rem)';
+  const source=el('p','',panel);
+  const original=el('a','查看已保存原图',panel);
+  original.target='_blank';original.rel='noopener';
   const file=el('input',null,el('label','选择图片（最多 8 MB）',panel));
   file.type='file';file.accept='image/jpeg,image/png,image/webp,image/gif';
+  const library=el('select',null,el('label','复用已有封面',panel));
   const save=el('button','保存封面',panel),reset=el('button','恢复默认封面',panel);
   const hint=el('p','',panel);hint.setAttribute('role','status');
   let state=SiteOrder.items.find(article=>article.id===w.id)?.cover||{version:0,digest:''};
+  let saving=false, preview='';
   function refresh(){
-    image.hidden=!state.digest;
-    if(state.digest)image.src='/preview-media/'+state.digest;
-    save.disabled=!file.files.length;reset.disabled=!state.digest;
+    const candidate=file.files[0];
+    const digest=library.value||state.digest;
+    const url=candidate?preview:(digest?'/preview-media/'+digest:'');
+    image.hidden=!url;
+    if(url)image.src=url;
+    else image.removeAttribute('src');
+    source.textContent=candidate||library.value?'待保存预览':state.digest?'当前使用文章专属封面':'当前使用站点默认封面';
+    original.hidden=!state.digest;
+    if(state.digest)original.href='/preview-media/'+state.digest;
+    save.disabled=saving||!(preview||library.value);
+    reset.disabled=saving||!state.digest;
+    file.disabled=library.disabled=saving;
   }
-  file.onchange=refresh;refresh();
-  async function update(blob){
-    save.disabled=reset.disabled=file.disabled=true;
+  async function loadLibrary(){
+    const response=await fetch('/api/article-cover-options');
+    if(!response.ok)throw Error('已有封面读取失败。');
+    const rows=await response.json();
+    const selected=library.value;
+    library.replaceChildren(new Option('选择已有封面',''));
+    for(const row of rows)library.add(new Option(row.title+' · '+row.uses+' 篇使用 · '+row.digest.slice(0,6),row.digest));
+    if(rows.some(row=>row.digest===selected))library.value=selected;
+    refresh();
+  }
+  panel.addEventListener('toggle',()=>{
+    if(panel.open)loadLibrary().catch(error=>{hint.textContent=error.message;});
+  });
+  file.onchange=()=>{
+    library.value='';preview='';hint.textContent='';
+    const chosen=file.files[0];
+    refresh();
+    if(!chosen)return;
+    if(chosen.size>8*1024*1024){
+      hint.textContent='图片超过 8 MB。';file.value='';refresh();return;
+    }
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(file.files[0]!==chosen)return;
+      preview=reader.result;refresh();
+    };
+    reader.onerror=()=>{if(file.files[0]===chosen)hint.textContent='图片预览失败。';};
+    reader.readAsDataURL(chosen);
+  };
+  library.onchange=()=>{file.value='';preview='';hint.textContent='';refresh();};
+  async function update(body){
+    saving=true;refresh();
     try{
-      const response=await fetch('/api/article-cover/'+w.id,{method:'PUT',headers:{'If-Match':String(state.version)},body:blob});
-      if(!response.ok)throw Error(({409:'封面已在另一窗口修改，请刷新后再操作。',413:'图片超过 8 MB。',400:'请选择有效的 JPG、PNG、WebP 或 GIF 图片。'})[response.status]||'保存失败，请重试。');
-      state=await response.json();file.value='';await SiteOrder.load();
+      const response=await fetch('/api/article-cover/'+w.id,{method:'PUT',headers:{'If-Match':String(state.version)},body});
+      if(!response.ok)throw Error(({409:'封面已在另一窗口修改，请刷新后再操作。',413:'图片超过 8 MB。',400:'图片无效或已有封面无法读取。'})[response.status]||'保存失败，请重试。');
+      state=await response.json();file.value='';library.value='';preview='';
       hint.textContent=state.digest?'封面已保存。':'已恢复默认封面。';
+      await SiteOrder.load();
+      await loadLibrary();
     }catch(error){hint.textContent=error.message;}
-    finally{file.disabled=false;refresh();}
+    finally{saving=false;refresh();}
   }
-  save.onclick=()=>update(file.files[0]);reset.onclick=()=>update(new Blob([]));
+  save.onclick=()=>update(library.value?new Blob([JSON.stringify({digest:library.value})],{type:'application/json'}):file.files[0]);
+  reset.onclick=()=>update(new Blob([]));
+  refresh();
 }
 function articleMetadata(w,parent){
   const panel=el('details',null,parent);

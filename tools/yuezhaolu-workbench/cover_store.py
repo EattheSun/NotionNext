@@ -1,6 +1,7 @@
 """本地文章封面的版本和图片存储。"""
 import hashlib
 from io import BytesIO
+import re
 from PIL import Image, UnidentifiedImageError
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -19,11 +20,36 @@ def current(db, work_id):
     return dict(zip(('version', 'digest', 'mime'), row or (0, '', '')))
 
 
-def save(db, work_id, version, data):
+def catalog(db):
+    rows = db.execute("""
+        WITH latest AS (SELECT id, MAX(version) AS version FROM article_cover_versions GROUP BY id),
+        images AS (SELECT digest, MAX(version) AS version FROM article_cover_versions
+                   WHERE digest <> '' GROUP BY digest)
+        SELECT images.digest, COALESCE(articles.title, '历史封面') AS title,
+               (SELECT COUNT(*) FROM latest JOIN article_cover_versions active USING(version)
+                WHERE active.digest=images.digest) AS uses
+        FROM images JOIN article_cover_versions USING(version)
+        JOIN preview_media ON preview_media.digest=images.digest
+        LEFT JOIN articles ON articles.id=article_cover_versions.id
+        ORDER BY images.version DESC
+    """)
+    return [dict(row) for row in rows]
+
+
+def save(db, work_id, version, data, *, reuse=None):
     if current(db, work_id)['version'] != version:
         raise RuntimeError('版本冲突')
     digest = mime = ''
-    if data:
+    if reuse is not None:
+        if not isinstance(reuse, str) or not re.fullmatch('[a-f0-9]{64}', reuse):
+            raise ValueError('封面摘要无效')
+        media = db.execute("""SELECT mime FROM preview_media WHERE digest=?
+                              AND EXISTS (SELECT 1 FROM article_cover_versions WHERE digest=?)""",
+                           (reuse, reuse)).fetchone()
+        if not media:
+            raise ValueError('已有封面不存在')
+        digest, mime = reuse, media[0]
+    elif data:
         try:
             with Image.open(BytesIO(data)) as image:
                 mime = TYPES[image.format]

@@ -220,6 +220,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed(): return self.send_error(403)
         path = unquote(urlsplit(self.path).path)
+        if path == '/api/article-cover-options':
+            with database() as db:
+                return self.output(json.dumps(cover_store.catalog(db), ensure_ascii=False).encode())
         if path == '/api/site-sync':
             with database() as db:
                 result = sync_queue.status(db, sync_queue.configuration())
@@ -400,18 +403,24 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get('Origin') != 'http://' + self.headers['Host']:
                 return self.send_error(403)
             try:
-                length = int(self.headers['Content-Length'])
+                length = int(self.headers.get('Content-Length', ''))
                 version = int(self.headers['If-Match'])
                 if not 0 <= length <= cover_store.MAX_BYTES:
                     return self.send_error(413)
                 data = self.rfile.read(length)
                 if len(data) != length:
                     return self.send_error(400)
+                reuse = None
+                if self.headers.get_content_type() == 'application/json':
+                    cover_reference = json.loads(data)
+                    if not isinstance(cover_reference, dict) or not isinstance(cover_reference.get('digest'), str):
+                        return self.send_error(400)
+                    reuse = cover_reference['digest']
                 with database() as db:
                     db.execute('BEGIN IMMEDIATE')
                     if not db.execute('SELECT 1 FROM articles WHERE id=?', (cover[1],)).fetchone():
                         return self.send_error(404)
-                    result = cover_store.save(db, cover[1], version, data)
+                    result = cover_store.save(db, cover[1], version, data, reuse=reuse)
                 return self.output(json.dumps(result).encode())
             except RuntimeError:
                 return self.send_error(409)
