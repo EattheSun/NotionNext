@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 
 REUSE_PROTOCOL = 'previous-release-files-v1'
+GENERATION_GUARD = 'expected-previous-generation-v1'
 PUBLIC_READER = 'https://yuezhaolu.com'
 PUBLIC_CHECK_PATHS = ('/', '/archive', '/rss/feed.json')
 
@@ -80,7 +81,7 @@ def release_files(root, manifest, previous=None):
         yield name, dict(sha256=digest, data=base64.b64encode(data).decode())
 
 
-def send_release(bundle_path, receiver_url, token, expected_previous=None, generation=None, *, reuse=False):
+def send_release(bundle_path, receiver_url, token, expected_previous=None, generation=None, *, reuse=False, expected_generation=None):
     root = Path(bundle_path).resolve()
     manifest = json.loads((root/'manifest.json').read_bytes())
     if manifest['releaseId'] != root.name:
@@ -90,6 +91,8 @@ def send_release(bundle_path, receiver_url, token, expected_previous=None, gener
         previous = root.parent/expected_previous
     payload = dict(files=dict(release_files(root, manifest, previous)), releaseId=root.name,
                    expectedPrevious=expected_previous, generation=generation)
+    if expected_generation is not None:
+        payload['expectedPreviousGeneration'] = expected_generation
     try:
         return request(receiver_url, '/sync/release', token, payload)
     except HTTPError as error:

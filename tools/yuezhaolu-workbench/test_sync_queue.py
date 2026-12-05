@@ -98,6 +98,68 @@ class QueueTest(unittest.TestCase):
             public.side_effect = TimeoutError()
             self.assertEqual(q.confirm_reader(saved, target)['state'], 'unreachable')
 
+    def test_pending_formal_save_cannot_override_a_receiver_rollback(self):
+        target = self.target._replace(name='production')
+        previous = 'a'*64
+        rolled_back = dict(releaseId=previous, generation=4, verified=True,
+                           generationGuard=q.public_sync.GENERATION_GUARD)
+        self.insert("""UPDATE public_sync_queue SET generation=8, verified=2,
+                       previous_receipt=?, phase='pending'""", (previous,))
+        with patch.object(q, 'configuration', return_value=target), \
+             patch.object(q, 'start') as worker, \
+             patch.object(q.public_sync, 'status', return_value=rolled_back) as read, \
+             patch.object(q.public_sync, 'send_release') as upload:
+            s.start_isolated_sync()
+            send = worker.call_args.args[3]
+            self.assertTrue(q.process(s.database,self.build,send))
+            self.assertEqual(self.state()['state'], 'changed')
+            self.assertEqual(self.state()['verifiedGeneration'], 2)
+            upload.assert_not_called()
+
+            # 可核对、尚未被外部更改的前序才能作为提交条件。
+            acknowledged = dict(rolled_back, generation=2)
+            read.side_effect = [acknowledged, dict(acknowledged, releaseId=self.release, generation=8)]
+            self.insert("UPDATE public_sync_queue SET retry_at=0")
+            with patch.object(q.public_sync, 'public_release_matches', return_value=True):
+                self.assertTrue(q.process(s.database,self.build,send))
+            self.assertEqual(upload.call_args.kwargs['expected_generation'], 2)
+            self.assertEqual(self.state()['state'], 'verified')
+
+    def test_new_save_can_follow_an_accepted_release_still_waiting_for_public_readback(self):
+        target = self.target._replace(name='production')
+        first, accepted = 'a'*64, self.release
+        receiver = dict(releaseId=first, generation=1, verified=True,
+                        generationGuard=q.public_sync.GENERATION_GUARD)
+        self.insert("""UPDATE public_sync_queue SET generation=2, verified=1,
+                       previous_receipt=?, phase='pending'""", (first,))
+
+        def upload(_bundle, _endpoint, _token, *, generation, expected_previous, expected_generation, **_):
+            self.assertEqual(expected_previous, receiver['releaseId'])
+            self.assertEqual(expected_generation, receiver['generation'])
+            if generation == 3:
+                raise ConnectionError('接收端尚未收到这次请求')
+            receiver.update(releaseId=self.release, generation=generation)
+
+        with patch.object(q, 'configuration', return_value=target), \
+             patch.object(q, 'start') as worker, \
+             patch.object(q.public_sync, 'status', side_effect=lambda *a, **k: receiver.copy()), \
+             patch.object(q.public_sync, 'send_release', side_effect=upload), \
+             patch.object(q.public_sync, 'public_release_matches', side_effect=[False, True]):
+            s.start_isolated_sync()
+            send = worker.call_args.args[3]
+            self.assertTrue(q.process(s.database,self.build,send))
+            self.assertEqual((receiver['releaseId'], receiver['generation']), (accepted, 2))
+            self.assertEqual(self.state()['verifiedGeneration'], 1)
+            self.release = 'c'*64
+            self.insert("UPDATE public_sync_queue SET generation=3, phase='pending', retry_at=0")
+            self.assertTrue(q.process(s.database,self.build,send))
+            self.assertEqual(self.state()['state'], 'failed')
+            self.release = 'd'*64
+            self.insert("UPDATE public_sync_queue SET generation=4, phase='pending', retry_at=0")
+            self.assertTrue(q.process(s.database,self.build,send))
+            self.assertEqual(self.state()['verifiedGeneration'], 4)
+            self.assertEqual((receiver['releaseId'], receiver['generation']), (self.release, 4))
+
     def test_sync_requires_one_explicit_loopback_target(self):
         isolated = {'YUEZHAOLU_ISOLATED_SYNC_URL': self.target.endpoint,
                     'YUEZHAOLU_ISOLATED_SYNC_TOKEN': self.target.token}

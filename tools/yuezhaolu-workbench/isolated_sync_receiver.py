@@ -179,7 +179,9 @@ class Receiver:
                 raise ValueError('同步序号无效')
             if generation == state['generation'] and state['releaseId'] == payload['releaseId']:
                 return state
-            if state['releaseId'] != payload['expectedPrevious'] or generation <= state['generation']:
+            expected_generation = payload.get('expectedPreviousGeneration', state['generation'])
+            if (type(expected_generation) is not int or expected_generation != state['generation']
+                    or state['releaseId'] != payload['expectedPrevious'] or generation <= state['generation']):
                 raise ValueError('接收器版本冲突')
             slot = Path(tempfile.mkdtemp(prefix='heo-', dir=self.root))
             bundle = slot/'bundle'
@@ -386,7 +388,7 @@ def serve(receiver, token, control_port):
                 return self.send_error(404)
             state = receiver.status()
             if self.headers.get('X-Yuezhaolu-Sync') == public_sync.REUSE_PROTOCOL:
-                state = dict(state, fileReuse=public_sync.REUSE_PROTOCOL)
+                state = dict(state, fileReuse=public_sync.REUSE_PROTOCOL, generationGuard=public_sync.GENERATION_GUARD)
             self.reply(state)
         def do_POST(self):
             if not self.authorized():

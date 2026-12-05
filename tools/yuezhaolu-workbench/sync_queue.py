@@ -20,6 +20,10 @@ def initialize(db):
         release_id TEXT, prepared INTEGER, previous_receipt TEXT, error TEXT,
         retry_at REAL DEFAULT 0, failures INTEGER DEFAULT 0, verified_at TEXT)""")
     db.execute('INSERT OR IGNORE INTO public_sync_queue(singleton) VALUES(1)')
+    db.execute("""CREATE TABLE IF NOT EXISTS public_sync_production_delivery(
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+        base_release TEXT, base_generation INTEGER NOT NULL,
+        attempted_release TEXT NOT NULL, attempted_generation INTEGER NOT NULL)""")
     increment = """UPDATE public_sync_queue SET generation=generation+1,phase='pending',
                    error=NULL,retry_at=0,failures=0 WHERE singleton=1;"""
     def live(ref):
@@ -41,6 +45,10 @@ def initialize(db):
         for event in events:
             db.execute(f"""CREATE TRIGGER IF NOT EXISTS sync_{table}_{event} AFTER {event} ON {table}
                 WHEN {condition} BEGIN {increment} END""")
+
+
+class ReceiverChanged(ValueError):
+    pass
 
 
 class SyncTarget(NamedTuple):
@@ -79,6 +87,30 @@ def status(db, target):
 def matches_receipt(receipt, release, generation):
     return (isinstance(receipt, dict) and receipt.get('verified') is True
             and receipt.get('releaseId') == release and receipt.get('generation') == generation)
+
+
+def record_production_attempt(db, receipt, release, generation):
+    """保存发送前的已知基线，处理接收成功后公网尚未更新时的重试与新编辑。"""
+    db.execute('BEGIN IMMEDIATE')
+    queue = db.execute('SELECT verified,previous_receipt FROM public_sync_queue WHERE singleton=1').fetchone()
+    last = db.execute('SELECT * FROM public_sync_production_delivery WHERE singleton=1').fetchone()
+    if not matches_receipt(receipt, release, generation):
+        if not isinstance(receipt, dict) or receipt.get('generationGuard') != public_sync.GENERATION_GUARD:
+            raise ReceiverChanged('正式接收端尚不能核对前序同步序号')
+        sequence = receipt.get('generation')
+        if type(sequence) is not int or not queue['verified'] <= sequence < generation:
+            raise ReceiverChanged('正式接收端同步序号与待发版本冲突')
+        known = [(queue['previous_receipt'], queue['verified'])]
+        if last:
+            known.extend(((last['base_release'], last['base_generation']),
+                          (last['attempted_release'], last['attempted_generation'])))
+        empty = (sequence == 0 and receipt.get('releaseId') is None and receipt.get('verified') is False)
+        if not ((empty and (None, 0) in known)
+                or any(version is not None and matches_receipt(receipt, version, seq) for version, seq in known)):
+            raise ReceiverChanged('正式接收端与工作台上次确认的版本不一致')
+    db.execute("""INSERT OR REPLACE INTO public_sync_production_delivery
+        (singleton,base_release,base_generation,attempted_release,attempted_generation) VALUES (1,?,?,?,?)""",
+        (receipt['releaseId'], receipt['generation'], release, generation))
 
 
 def confirm_reader(result, target):
@@ -135,8 +167,9 @@ def process(database, build, send):
 def failure(db, generation, error):
     # 异常文本可能包含令牌、编辑内容或私有路径，仅公开失败类型。
     delay = min(300, 2 ** min(8, db.execute('SELECT failures FROM public_sync_queue').fetchone()[0]+1))
-    db.execute("""UPDATE public_sync_queue SET phase='failed',error=?,failures=failures+1,retry_at=?
-        WHERE singleton=1 AND generation=?""", (type(error).__name__, time.time()+delay, generation))
+    state = 'changed' if isinstance(error, ReceiverChanged) else 'failed'
+    db.execute("""UPDATE public_sync_queue SET phase=?,error=?,failures=failures+1,retry_at=?
+        WHERE singleton=1 AND generation=?""", (state, type(error).__name__, time.time()+delay, generation))
 
 
 def start(directory, database, build, send, synchronize):

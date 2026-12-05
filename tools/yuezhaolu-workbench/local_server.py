@@ -615,9 +615,15 @@ def start_isolated_sync():
 
     def send(release, generation):
         previous = public_sync.status(endpoint, token, capabilities=True)
+        expected_generation = None
+        if target == 'production':
+            with database() as db:
+                sync_queue.record_production_attempt(db, previous, release, generation)
+            expected_generation = previous['generation']
         if not sync_queue.matches_receipt(previous, release, generation):
             public_sync.send_release(output/release, endpoint, token, expected_previous=previous.get('releaseId'),
-                                     generation=generation, reuse=previous.get('fileReuse') == public_sync.REUSE_PROTOCOL)
+                                     generation=generation, reuse=previous.get('fileReuse') == public_sync.REUSE_PROTOCOL,
+                                     expected_generation=expected_generation)
             latest = public_sync.status(endpoint, token)
             if not sync_queue.matches_receipt(latest, release, generation):
                 raise ValueError('接收端回读未匹配本次选集')

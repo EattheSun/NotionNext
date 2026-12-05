@@ -97,6 +97,13 @@ class ProductionSyncTest(unittest.TestCase):
                 before = (state/'verified.json').read_bytes()
                 self.assertEqual(receiver.active[1], permanent)
 
+                stale = release_payload(rejected, 3, first)
+                stale['expectedPreviousGeneration'] = 0
+                with self.assertRaisesRegex(ValueError, '接收器版本冲突'):
+                    receiver.receive(stale)
+                self.assertEqual(receiver.status(), receipt)
+                self.assertEqual((state/'verified.json').read_bytes(), before)
+
                 with self.assertRaisesRegex(ValueError, '回读失败'):
                     receiver.receive(release_payload(rejected, 2, first))
                 self.assertEqual((state/'verified.json').read_bytes(), before)
