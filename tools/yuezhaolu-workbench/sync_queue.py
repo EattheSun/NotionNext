@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 import public_sync
 
+SYNC_LOCK_FILE = '.官网隔离同步.lock'
+
 
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS public_sync_queue(
@@ -113,6 +115,16 @@ def record_production_attempt(db, receipt, release, generation):
         (receipt['releaseId'], receipt['generation'], release, generation))
 
 
+def record_aligned_production_base(db, release, generation):
+    db.execute("""UPDATE public_sync_queue SET generation=?,verified=?,phase='verified',
+        release_id=?,prepared=?,previous_receipt=?,verified_at=CURRENT_TIMESTAMP,
+        error=NULL,retry_at=0,failures=0 WHERE singleton=1""",
+        (generation, generation, release, generation, release))
+    db.execute("""INSERT OR REPLACE INTO public_sync_production_delivery
+        (singleton,base_release,base_generation,attempted_release,attempted_generation) VALUES (1,?,?,?,?)""",
+        (release, generation, release, generation))
+
+
 def confirm_reader(result, target):
     if not target or result['state'] != 'verified':
         return result
@@ -174,7 +186,7 @@ def failure(db, generation, error):
 
 def start(directory, database, build, send, synchronize):
     def worker():
-        with (Path(directory)/'.官网隔离同步.lock').open('a') as lock:
+        with (Path(directory)/SYNC_LOCK_FILE).open('a') as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:

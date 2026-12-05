@@ -1,4 +1,7 @@
 """月昭录官网本地编辑服务。"""
+import argparse
+from contextlib import closing
+import fcntl
 import json
 import re
 import sqlite3
@@ -16,9 +19,11 @@ import cover_store
 import editable_document
 import site_release
 import site_navigation
+import public_sync
 
 ROOT = Path(__file__).resolve().parent
 PORT = 18763
+SYNC_OUTPUT_NAME = '月昭录官网隔离发布'
 sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
 from article_statement import statement_html, strip_statement
 
@@ -600,18 +605,57 @@ class Handler(BaseHTTPRequestHandler):
             db.execute('INSERT OR REPLACE INTO articles VALUES(?,?,?,?)',values)
         self.output(json.dumps(dict(zip(('id','title','body','status'),values))).encode())
 
+def build_sync_release(db):
+    return site_release.generate(db, ROOT, site_settings(db), publication_fields, freeze_preview,
+                                 output=ROOT.parent/SYNC_OUTPUT_NAME, allow_empty_preview=True,
+                                 exclude_restricted=True)
+
+
+def confirm_sync_base(expected_release):
+    if not re.fullmatch('[0-9a-f]{64}', expected_release):
+        raise ValueError('请输入要对齐的完整公开选集标识')
+    target = sync_queue.configuration()
+    if not target or target.name != 'production':
+        raise ValueError('此操作需要配置正式同步目标')
+    with (ROOT/sync_queue.SYNC_LOCK_FILE).open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError('工作台同步进程正在运行，请先停止发送后再对齐') from error
+        with closing(database()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            sync_queue.initialize(db)
+            editable_document.synchronize(db, ROOT)
+            local = build_sync_release(db)
+            if local['releaseId'] != expected_release:
+                raise ValueError('本地当前公开选集与待对齐版本不一致，保留待同步修改')
+            remote = public_sync.status(target.endpoint, target.token, capabilities=True, timeout=4)
+            if not isinstance(remote, dict):
+                raise ValueError('正式接收端回执无效')
+            generation = remote.get('generation')
+            if (type(generation) is not int or generation < 1
+                    or remote.get('generationGuard') != public_sync.GENERATION_GUARD
+                    or not sync_queue.matches_receipt(remote, expected_release, generation)
+                    or remote.get('articles') != local['articleCount']):
+                raise ValueError('正式接收端回执与本地选集不一致')
+            if not public_sync.public_release_matches(expected_release):
+                raise ValueError('公网读者尚未确认该选集')
+            latest = public_sync.status(target.endpoint, target.token, timeout=4)
+            if not sync_queue.matches_receipt(latest, expected_release, generation):
+                raise ValueError('对齐期间正式接收端发生变更，请重新核对')
+            sync_queue.record_aligned_production_base(db, expected_release, generation)
+            return sync_queue.status(db, target)
+
+
 def start_isolated_sync():
     config = sync_queue.configuration()
     if not config:
         return
-    import public_sync
     endpoint, token, target = config
-    output = ROOT.parent / '月昭录官网隔离发布'
+    output = ROOT.parent/SYNC_OUTPUT_NAME
 
     def build(db):
-        receipt = site_release.generate(db, ROOT, site_settings(db), publication_fields, freeze_preview,
-                                        output=output, allow_empty_preview=True, exclude_restricted=True)
-        return receipt['releaseId']
+        return build_sync_release(db)['releaseId']
 
     def send(release, generation):
         previous = public_sync.status(endpoint, token, capabilities=True)
@@ -634,6 +678,19 @@ def start_isolated_sync():
 
 
 if __name__ == '__main__':
-    initialize()
-    start_isolated_sync()
-    HTTPServer(('127.0.0.1',PORT),Handler).serve_forever()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--confirm-sync-base', metavar='完整选集标识',
+                        help='确认与本地和公网一致的正式接收版本，重新对齐本机同步序号')
+    arguments = parser.parse_args()
+    if arguments.confirm_sync_base is not None:
+        try:
+            result = confirm_sync_base(arguments.confirm_sync_base)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+        except OSError:
+            raise SystemExit('正式同步基线对齐失败，请检查工作台、接收端和读者连接') from None
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        initialize()
+        start_isolated_sync()
+        HTTPServer(('127.0.0.1',PORT),Handler).serve_forever()

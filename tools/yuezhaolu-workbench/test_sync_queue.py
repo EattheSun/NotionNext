@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import json
+import fcntl
 import os
 import uuid
 
@@ -159,6 +160,53 @@ class QueueTest(unittest.TestCase):
             self.assertTrue(q.process(s.database,self.build,send))
             self.assertEqual(self.state()['verifiedGeneration'], 4)
             self.assertEqual((receiver['releaseId'], receiver['generation']), (self.release, 4))
+
+    def test_operator_aligns_only_the_current_local_receiver_and_public_release(self):
+        target = self.target._replace(name='production')
+        remote = dict(releaseId=self.release, generation=6, articles=2, verified=True,
+                      generationGuard=q.public_sync.GENERATION_GUARD)
+        self.insert("UPDATE public_sync_queue SET generation=9, phase='pending'")
+        before = self.state()
+
+        def build(db):
+            db.execute("INSERT INTO articles VALUES(?,?,?,?)", (self.key,'临时','稿件','draft'))
+            return dict(releaseId=self.release, articleCount=2)
+
+        with patch.object(q, 'configuration', return_value=target), \
+             patch.object(s, 'build_sync_release', side_effect=build), \
+             patch.object(q.public_sync, 'status', return_value=remote) as read, \
+             patch.object(q.public_sync, 'public_release_matches', return_value=False) as public, \
+             patch.object(q.public_sync, 'send_release') as upload:
+            with self.assertRaisesRegex(ValueError, '本地当前公开选集'):
+                s.confirm_sync_base('a'*64)
+            read.assert_not_called()
+            with self.assertRaisesRegex(ValueError, '公网读者'):
+                s.confirm_sync_base(self.release)
+            self.assertEqual(self.state(), before)
+            with closing(s.database()) as db:
+                self.assertIsNone(db.execute('SELECT id FROM articles').fetchone())
+
+            public.return_value = True
+            read.side_effect = [remote, dict(remote, generation=7)]
+            with self.assertRaisesRegex(ValueError, '对齐期间'):
+                s.confirm_sync_base(self.release)
+            self.assertEqual(self.state(), before)
+
+            read.side_effect = [remote, remote]
+            result = s.confirm_sync_base(self.release)
+            self.assertEqual((result['generation'], result['verifiedGeneration'], result['state']), (6, 6, 'verified'))
+            self.assertEqual(result['releaseId'], self.release)
+            self.assertFalse(q.process(s.database, self.build, self.send))
+            upload.assert_not_called()
+
+    def test_sync_base_alignment_requires_the_worker_to_release_its_lock(self):
+        with (self.root/q.SYNC_LOCK_FILE).open('a') as lock, \
+             patch.object(q, 'configuration', return_value=self.target._replace(name='production')), \
+             patch.object(s, 'build_sync_release') as build:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaisesRegex(ValueError, '同步进程正在运行'):
+                s.confirm_sync_base(self.release)
+            build.assert_not_called()
 
     def test_sync_requires_one_explicit_loopback_target(self):
         isolated = {'YUEZHAOLU_ISOLATED_SYNC_URL': self.target.endpoint,
