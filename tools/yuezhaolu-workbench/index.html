@@ -5,10 +5,11 @@
 .articleGroups{display:grid;gap:12px}.articleGroup{border:1px solid #d9dbd0;border-radius:8px;padding:10px}.articleGroup h3{font-size:15px;margin:0 0 6px}.articleGroup .item{white-space:normal}.articleGroup .item p{font-size:13px;margin:5px 0 0;color:inherit}
 .metadataPicker{min-width:0;margin:0 0 10px;padding:0;border:0}.metadataPicker legend{padding:0}.metadataChoices,.metadataSelected{display:flex;gap:6px;flex-wrap:wrap}.metadataSelected:not(:empty){margin-bottom:6px}.metadataChoices{max-height:160px;overflow:auto;padding:3px}.metadataChip{border-radius:6px;background:#e2ebdf;border-color:#98ab94}.metadataAdd{margin-bottom:6px}.metadataPicker input{width:100%}
 .metadataTableWrap{overflow:auto;max-width:100%}.metadataTableWrap table{border-collapse:collapse;font-size:.9rem}.metadataTableWrap th,.metadataTableWrap td{padding:.45rem;text-align:left;vertical-align:top;border-bottom:1px solid #d9dbd0;min-width:5em}.metadataTableWrap td:first-child,.metadataTableWrap td:last-child{min-width:12em}.metadataTableWrap button{text-align:left}
+.coverCrops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 9rem),1fr));gap:.75rem;margin:.75rem 0}.coverCrops figure{margin:0;min-width:0}.coverCrops img{display:block;width:100%;object-fit:cover;object-position:center;background:#eeeae2;border-radius:.5rem}.coverStatus{display:block;margin-top:.25rem}.coverThumbnail{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;margin-bottom:.5rem}
 </style>
 <link rel="stylesheet" href="workbench-brand.css">
 <header><b>月昭录</b><div class="actions"><button id="backup">导出登记</button><label class="button">导入登记<input hidden type="file" id="restore" accept=".json"></label></div></header>
-<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="newTemplateDraft">用原文章模板新建</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><span id="siteSyncStatus" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input type="search" id="query" placeholder="搜索标题、正文、摘要或标签" aria-label="搜索标题、正文、摘要或标签"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="table">文章属性表</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><button id="clearFilters" type="button" hidden>清除筛选</button><small id="count" role="status"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
+<main><h1>作品与发布</h1><div class="sections" aria-label="内容板块"><button data-view="local" aria-pressed="true">本地完整资料</button><button data-view="site" aria-pressed="false">官网发布内容</button><button data-view="wechat" aria-pressed="false">公众号发布内容</button></div><div id="siteTools" class="actions" hidden><button id="manageSite">新建官网文稿</button><button id="newTemplateDraft">用原文章模板新建</button><button id="siteSettingsButton">站点设置</button><button id="editNavigation">导航菜单</button><button id="buildSiteRelease" type="button">生成待验收版本</button><span id="releaseResult" role="status"></span><span id="siteSyncStatus" role="status"></span><a class="button" href="https://yuezhaolu.com" target="_blank" rel="noopener">查看线上官网</a></div><nav><input type="search" id="query" placeholder="搜索标题、正文、摘要或标签" aria-label="搜索标题、正文、摘要或标签"><select id="filter" aria-label="来源"><option value="">全部来源</option></select><select id="stateFilter" hidden aria-label="官网发布状态"><option value="">全部发布状态</option></select><select id="siteCategory" hidden aria-label="官网分类"></select><select id="siteTag" hidden aria-label="官网标签"></select><select id="siteCoverFilter" hidden aria-label="官网封面"><option value="">全部封面</option><option value="dedicated">有专属封面</option><option value="missing">缺少专属封面</option></select><select id="siteLayout" hidden aria-label="官网文章视图"><option value="list">清单</option><option value="table">文章属性表</option><option value="gallery">分类画廊</option><option value="board">状态看板</option></select><button id="clearFilters" type="button" hidden>清除筛选</button><small id="count" role="status"></small></nav><div id="feedback" role="status"></div><section><aside id="list"></aside><article id="detail"></article></section><footer><details><summary>历史核对资料</summary><a class="button" href="公众号发布链接核对.md" target="_blank" rel="noopener">公众号链接核对表</a></details></footer></main>
 <dialog id="navigationDialog" aria-labelledby="navHeading"><h2 id="navHeading">官网导航菜单</h2>
 <form id="navigationForm"><fieldset id="navigationFields"><div id="navigationRows"></div><button type="button" id="addNavigation">添加菜单项</button></fieldset>
 <p role="status" id="navigationStatus"></p><div class="actions"><button type="submit" id="saveNavigation">保存菜单</button><button type="button" id="closeNavigation">关闭</button></div></form></dialog>
@@ -259,6 +260,7 @@ for(const [code,label] of Object.entries(publicationLabels)) $('stateFilter').ad
 $('stateFilter').onchange=render;
 $('siteCategory').onchange=render;
 $('siteTag').onchange=render;
+$('siteCoverFilter').onchange=render;
 $('siteLayout').onchange=render;
 
 function websiteFilter(id, label, options){
@@ -389,11 +391,23 @@ function metadataPicker(form,label,multiple){
   };
 }
 
+function originalIllustration(work){
+  return (work.images||[]).find(path=>typeof path==='string' && /^assets\/articles\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|webp|gif)$/i.test(path));
+}
+
+let reopenCover;
 function articleCover(w,parent){
   const panel=el('details',null,parent);
   el('summary','官网文章封面',panel);
-  const image=el('img',null,panel);
-  image.alt='文章封面预览';image.style.maxWidth='min(100%, 20rem)';
+  const crops=el('div',null,panel);
+  crops.className='coverCrops';
+  const previews=[['文章头图','3 / 1'],['首页卡片','16 / 9'],['分类画廊','4 / 3']].map(([label,ratio])=>{
+    const frame=el('figure',null,crops),image=el('img',null,frame);
+    image.alt=label+'裁切预览';image.style.aspectRatio=ratio;
+    el('figcaption',label,frame);
+    return image;
+  });
+  const cropNote=el('small','裁切为示意，官网实际比例随屏幕变化。',panel);
   const source=el('p','',panel);
   const original=el('a','查看已保存原图',panel);
   original.target='_blank';original.rel='noopener';
@@ -408,10 +422,12 @@ function articleCover(w,parent){
     const candidate=file.files[0];
     const digest=library.value||state.digest;
     const url=candidate?preview:(digest?'/preview-media/'+digest:'');
-    image.hidden=!url;
-    if(url)image.src=url;
-    else image.removeAttribute('src');
-    source.textContent=candidate||library.value?'待保存预览':state.digest?'当前使用文章专属封面':'当前使用站点默认封面';
+    crops.hidden=cropNote.hidden=!url;
+    for(const image of previews){
+      if(url)image.src=url;
+      else image.removeAttribute('src');
+    }
+    source.textContent=candidate||library.value?'待保存预览':state.digest?'当前使用文章专属封面':'缺少专属封面，官网使用站点默认图';
     original.hidden=!state.digest;
     if(state.digest)original.href='/preview-media/'+state.digest;
     save.disabled=saving||!(preview||library.value);
@@ -454,14 +470,15 @@ function articleCover(w,parent){
       const response=await fetch('/api/article-cover/'+w.id,{method:'PUT',headers:{'If-Match':String(state.version)},body});
       if(!response.ok)throw Error(({409:'封面已在另一窗口修改，请刷新后再操作。',413:'图片超过 8 MB。',400:'图片无效或已有封面无法读取。'})[response.status]||'保存失败，请重试。');
       state=await response.json();file.value='';library.value='';preview='';
-      hint.textContent=state.digest?'封面已保存。':'已恢复默认封面。';
+      if(view==='site'&&selected===w.id)reopenCover=w.id;
       await SiteOrder.load();
-      await loadLibrary();
+      say(state.digest?'封面已保存。':'已恢复默认封面。');
     }catch(error){hint.textContent=error.message;}
     finally{saving=false;refresh();}
   }
   save.onclick=()=>update(library.value?new Blob([JSON.stringify({digest:library.value})],{type:'application/json'}):file.files[0]);
   reset.onclick=()=>update(new Blob([]));
+  if(reopenCover===w.id){reopenCover=undefined;panel.open=true;}
   refresh();
 }
 function articleMetadata(w,parent){
@@ -550,12 +567,18 @@ function renderArticleList(found){
     const wrap=el('div',null,list);wrap.className='metadataTableWrap';
     const table=el('table',null,wrap);table.setAttribute('aria-label','官网文章属性表');
     const header=el('tr',null,el('thead',null,table));
-    for(const label of ['官网标题','状态','分类','标签','摘要'])el('th',label,header).scope='col';
+    for(const label of ['官网标题','封面','状态','分类','标签','摘要'])el('th',label,header).scope='col';
     const body=el('tbody',null,table);
     for(const work of found){
       const row=el('tr',null,body);
       const title=el('button',work.title,el('td',null,row));
       title.onclick=()=>{selected=work.id;render()};
+      const coverCell=el('td',work.cover?.digest?'专属封面':'缺少专属封面',row);
+      if(work.cover?.digest){
+        const image=el('img',null,coverCell);
+        image.src='/preview-media/'+work.cover.digest;image.alt='';
+        image.className='coverThumbnail';image.loading='lazy';
+      }
       for(const value of [publicationLabels[statusOf(work)],work.category,(work.tags||[]).join('、'),work.summary]){
         el('td',value||'—',row);
       }
@@ -569,13 +592,16 @@ function renderArticleList(found){
     if(view==='site' && layout==='list' && SiteOrder.items) SiteOrder.attach(row,w.id,w.title);
     button.className='item'+(w.id===selected?' active':'');
     if(layout==='gallery'){
-      const source=w.cover?.digest ? '/preview-media/'+w.cover.digest : (w.images||[]).find(path=>typeof path==='string' && /^assets\/articles\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|webp|gif)$/i.test(path));
+      const illustration=originalIllustration(w);
+      const source=w.cover?.digest?'/preview-media/'+w.cover.digest:illustration;
       if(source){
         const image=el('img',null,button);
-        image.alt='文章配图预览';image.loading='lazy';
-        image.style.cssText='display:block;width:100%;height:6rem;object-fit:contain;margin-bottom:.5rem';
-        image.onerror=()=>image.remove();
-        image.src=source;
+        image.alt=w.cover?.digest?'文章专属封面':'历史配图预览';image.loading='lazy';
+        image.className='coverThumbnail';image.onerror=()=>image.remove();image.src=source;
+      }
+      if(!w.cover?.digest){
+        const label=el('small',illustration?'缺少专属封面 · 历史配图':'缺少专属封面',button);
+        label.className='coverStatus';
       }
     }
     el('small',w.category||w.source,button);
@@ -607,15 +633,16 @@ function renderArticleList(found){
 }
 
 $('clearFilters').onclick=()=>{
-  for(const id of ['query','filter','stateFilter','siteCategory','siteTag']) $(id).value='';
+  for(const id of ['query','filter','stateFilter','siteCategory','siteTag','siteCoverFilter']) $(id).value='';
   render();
   $('query').focus();
 };
-function render(){$('siteLayout').hidden=view!=='site';$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,title:a.sourceTitle??a.title,source:'本地官网文章'})))  : works.filter(inView);
+function render(){$('siteCoverFilter').hidden=view!=='site';$('siteLayout').hidden=view!=='site';$('stateFilter').hidden=view!=='site';$("siteTools").hidden=view!=="site";const candidates=view==='site' && SiteOrder.items ? SiteOrder.items.map(a=>({...works.find(w=>w.id===a.id),...a,source:works.find(w=>w.id===a.id)?.source||'本地官网文章'})) : view==='local' ? works.concat((SiteOrder.items||[]).filter(a=>!works.some(w=>w.id===a.id)).map(a=>({...a,title:a.sourceTitle??a.title,source:'本地官网文章'})))  : works.filter(inView);
 const category=websiteFilter('siteCategory','全部分类',view==='site'?candidates.map(w=>w.category):[]);
 const tag=websiteFilter('siteTag','全部标签',view==='site'?candidates.flatMap(w=>Array.isArray(w.tags)?w.tags:[]):[]);
-const found=candidates.filter(w=>(!category||w.category===category)&&(!tag||Array.isArray(w.tags)&&w.tags.includes(tag))&&(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&[w.title,w.body,w.summary,...(Array.isArray(w.tags)?w.tags:[])].filter(Boolean).join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
-const filtering=Boolean($('query').value.trim()||$('filter').value||(view==='site'&&($('stateFilter').value||category||tag)));
+const coverFilter=view==='site'?$('siteCoverFilter').value:'';
+const found=candidates.filter(w=>(!coverFilter||Boolean(w.cover?.digest)===(coverFilter==='dedicated'))&&(!category||w.category===category)&&(!tag||Array.isArray(w.tags)&&w.tags.includes(tag))&&(view!=='site'||!$('stateFilter').value||statusOf(w)===$('stateFilter').value)&&(!$('filter').value||w.source===$('filter').value)&&[w.title,w.body,w.summary,...(Array.isArray(w.tags)?w.tags:[])].filter(Boolean).join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()));if(!found.some(w=>w.id===selected))selected=found[0]?.id;
+const filtering=Boolean($('query').value.trim()||$('filter').value||(view==='site'&&($('stateFilter').value||category||tag||coverFilter)));
 $('clearFilters').hidden=!filtering;
 $('count').textContent=filtering?'找到 '+found.length+' / '+candidates.length+' 篇作品':found.length+' 篇作品';renderArticleList(found);
 const d=$('detail');d.replaceChildren();const w=found.find(x=>x.id===selected);if(!w){el('p','没有找到符合条件的作品。',d);return}el('small',w.source+(w.date?' · '+w.date:' · 发布日期待核'),d);el('h2',w.title,d);
