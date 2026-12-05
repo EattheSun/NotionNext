@@ -1,0 +1,94 @@
+import base64
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import isolated_sync_receiver
+import public_sync
+
+
+def release_payload(release_id, generation, previous):
+    manifest = dict(scope='isolated-publication', releaseId=release_id, entries=[], site={}, media=[])
+    content = {name: b'[]' for name in public_sync.filenames(manifest)}
+    content['manifest.json'] = json.dumps(manifest).encode()
+    files = {name: dict(sha256=hashlib.sha256(data).hexdigest(), data=base64.b64encode(data).decode())
+             for name, data in content.items()}
+    return dict(releaseId=release_id, generation=generation, expectedPrevious=previous, files=files)
+
+
+class ProductionSyncTest(unittest.TestCase):
+    def test_readback_requires_release_header_and_no_store(self):
+        release_id = 'a'*64
+        headers = {'X-Yuezhaolu-Release': 'b'*64, 'Cache-Control': 'no-store'}
+        response = Mock(status=200)
+        response.getheader.side_effect = headers.get
+        response.read.return_value = b'body'
+        with patch.object(isolated_sync_receiver.http.client, 'HTTPConnection') as connect:
+            connect.return_value.getresponse.return_value = response
+            with self.assertRaisesRegex(ValueError, '读者回读版本不一致'):
+                isolated_sync_receiver.read(100, '/', release_id=release_id)
+            headers.update({'X-Yuezhaolu-Release': release_id, 'Cache-Control': 'public'})
+            with self.assertRaisesRegex(ValueError, '公开快照响应缺少禁止缓存'):
+                isolated_sync_receiver.read(100, '/', release_id=release_id)
+            headers.update({'Cache-Control': 'private, no-store'})
+            self.assertEqual(isolated_sync_receiver.read(100, '/', release_id=release_id)[2], b'body')
+
+    def test_failed_preview_keeps_pointer_and_success_reuses_reader(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            runtime, state = root/'app', root/'state'
+            build = runtime/'.next/BUILD_ID'
+            cli = runtime/'node_modules/next/dist/bin/next'
+            for file in (build, cli):
+                file.parent.mkdir(parents=True)
+                file.write_text('fixture')
+            state.mkdir()
+
+            receiver = isolated_sync_receiver.ProductionReceiver(runtime, state, 100)
+            permanent = Mock()
+            permanent.poll.return_value = None
+            ephemeral = Mock()
+            staged = []
+
+            def start(directory, port, log_path):
+                if directory == state:
+                    return permanent
+                self.assertNotEqual(directory, state)
+                marker = json.loads((directory/'verified.json').read_text())
+                manifest = directory/marker['slot']/'bundle'/'manifest.json'
+                self.assertEqual(marker['receipt']['releaseId'], json.loads(manifest.read_text())['releaseId'])
+                staged.append(marker['receipt']['releaseId'])
+                return ephemeral
+
+            first, rejected, next_release = ('a'*64, 'b'*64, 'c'*64)
+            # 驱动真实收包和指针逻辑，HTTP 及进程由测试替身控制。
+            with patch.object(receiver, 'start_reader', side_effect=start) as launch, \
+                 patch.object(receiver, 'stop') as stop, \
+                 patch.object(isolated_sync_receiver.socket, 'socket') as reserve, \
+                 patch.object(isolated_sync_receiver, 'check', side_effect=[0, ValueError('回读失败'), 0, 0]):
+                reserve.return_value.__enter__.return_value.getsockname.return_value = ('127.0.0.1', 101)
+                receipt = receiver.receive(release_payload(first, 1, None))
+                before = (state/'verified.json').read_bytes()
+                self.assertEqual(receiver.active[1], permanent)
+
+                with self.assertRaisesRegex(ValueError, '回读失败'):
+                    receiver.receive(release_payload(rejected, 2, first))
+                self.assertEqual((state/'verified.json').read_bytes(), before)
+                self.assertEqual(receiver.status(), receipt)
+                self.assertEqual(receiver.active[1], permanent)
+
+                result = receiver.receive(release_payload(next_release, 3, first))
+                self.assertEqual(staged, [first, rejected, next_release])
+                self.assertEqual(json.loads((state/'verified.json').read_bytes())['receipt'], result)
+                self.assertEqual(receiver.active[1], permanent)
+                self.assertEqual([call for call in launch.call_args_list if call.args[0] == state],
+                                 [unittest.mock.call(state, 100, state/'reader.log')])
+                self.assertTrue(all(call.args[0][1] is ephemeral for call in stop.call_args_list))
+
+                restarted = isolated_sync_receiver.ProductionReceiver(runtime, state, 100)
+                with patch.object(restarted, 'start_reader', return_value=permanent):
+                    restarted.restore()
+                self.assertEqual(restarted.status(), result)

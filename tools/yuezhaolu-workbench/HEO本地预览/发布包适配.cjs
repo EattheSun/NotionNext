@@ -18,7 +18,7 @@ function readVerifiedFile(bundle, relative, expected) {
   return bytes
 }
 
-function installPublication(bundle, runtime) {
+function installPublication(bundle, runtime, { runtimeReader = false } = {}) {
   const middlewarePath = path.join(runtime, 'middleware.ts')
   if (fs.existsSync(middlewarePath)) {
     const middleware = fs.readFileSync(middlewarePath, 'utf8')
@@ -36,7 +36,7 @@ function installPublication(bundle, runtime) {
   const style = readVerifiedFile(bundle, stylePath, manifest.themeSha256)
   const machinePath = 'public/llms.txt'
   // 旧包用自身路由清单恢复机器入口，不读取候选自带的固定文章链接。
-  const machineIndex = manifest.machineIndexSha256 === undefined
+  const machineIndex = runtimeReader ? null : manifest.machineIndexSha256 === undefined
     ? renderMachineIndex(manifest.site, JSON.parse(fs.readFileSync(path.join(bundle, 'lib/db/confirmed.json'), 'utf8')), manifest.entries)
     : readVerifiedFile(bundle, machinePath, manifest.machineIndexSha256)
   const apiPath = path.join(runtime, 'lib/db/SiteDataApi.js')
@@ -46,7 +46,7 @@ function installPublication(bundle, runtime) {
   if (!api.includes(entry) || !api.includes(resolver)) throw Error('HEO 候选接口与发布适配不匹配')
 
   const site = manifest.site
-  if (site.aboutPage) {
+  if (!runtimeReader && site.aboutPage) {
     const { id, sha256, html } = site.aboutPage
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) ||
         createHash('sha256').update(html).digest('hex') !== sha256) throw Error('独立页清单无效')
@@ -74,7 +74,7 @@ function installPublication(bundle, runtime) {
     BEI_AN_LINK: site.beiAnLink ?? undefined, BEI_AN_GONGAN: site.beiAnGongAn ?? undefined,
     CUSTOM_RIGHT_CLICK_CONTEXT_MENU: site.customRightClickMenu === true,
     CONTACT_EMAIL: typeof site.contactEmail === 'string' ? Buffer.from(site.contactEmail, 'utf8').toString('base64') : undefined }
-  if (site.notice !== undefined) {
+  if (runtimeReader || site.notice !== undefined) {
     const noticePath = path.join(runtime, 'themes/heo/components/Announcement.js')
     const component = fs.readFileSync(noticePath, 'utf8')
     const blockMap = '  if (post?.blockMap) {'
@@ -87,7 +87,7 @@ ${blockMap}`))
   const info = { title: site.title, description: site.description, link: site.origin }
   const navigation = site.navigation
   if (navigation !== undefined && !Array.isArray(navigation)) throw Error('发布包菜单格式无效')
-  const menuFiles = navigation === undefined ? [] : navigationComponentChanges(runtime)
+  const menuFiles = runtimeReader || navigation !== undefined ? navigationComponentChanges(runtime) : []
   if (navigation !== undefined) settings.CUSTOM_MENU = true
   const wrapper = `
 import { countWords } from '../plugins/wordCount'
@@ -121,7 +121,7 @@ export async function fetchGlobalAllData(...args) {
     .replace("if(route==='about')", "if(!post && route==='about')")
   fs.mkdirSync(path.join(runtime, 'styles'), { recursive: true })
   fs.writeFileSync(path.join(runtime, stylePath), style)
-  fs.writeFileSync(apiPath, adapted + wrapper)
+  fs.writeFileSync(apiPath, runtimeReader ? api : adapted + wrapper)
   fs.copyFileSync(path.join(__dirname, "文章排序.js"), path.join(runtime, "lib/db/workbench-post-order.js"))
   const headerPath = path.join(runtime, 'themes/heo/components/PostHeader.js')
   const header = fs.readFileSync(headerPath, 'utf8')
@@ -134,6 +134,11 @@ export async function fetchGlobalAllData(...args) {
   installContactEmail(runtime)
   installContextMenu(runtime)
   for (const [filename, content] of menuFiles) fs.writeFileSync(filename, content)
+  if (runtimeReader) {
+    // 账号页仍依赖旧的静态接口，只给它空清单，避免把构建时文章写进客户端数据。
+    fs.writeFileSync(path.join(runtime, 'lib/db/confirmed.json'), '[]')
+    return
+  }
   for (const relative of ['lib/db/confirmed.json','public/rss/feed.xml','public/rss/atom.xml','public/rss/feed.json']) {
     fs.mkdirSync(path.dirname(path.join(runtime, relative)), { recursive: true })
     fs.copyFileSync(path.join(bundle, relative), path.join(runtime, relative))
