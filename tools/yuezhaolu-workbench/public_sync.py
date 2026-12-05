@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 
 REUSE_PROTOCOL = 'previous-release-files-v1'
+PUBLIC_READER = 'https://yuezhaolu.com'
+PUBLIC_CHECK_PATHS = ('/', '/archive', '/rss/feed.json')
 
 FIXED = ('manifest.json', 'lib/db/confirmed.json', 'styles/workbench-article.css',
          'public/llms.txt', 'public/rss/feed.xml', 'public/rss/atom.xml', 'public/rss/feed.json')
@@ -28,6 +30,23 @@ def filenames(manifest):
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def public_release_matches(release_id, *, paths=PUBLIC_CHECK_PATHS, timeout=4):
+    """匿名 HTTPS 请求核对真正服务给读者的版本及缓存行为。"""
+    if not isinstance(release_id, str) or not re.fullmatch('[0-9a-f]{64}', release_id):
+        return False
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+    for path in paths:
+        if path not in PUBLIC_CHECK_PATHS:
+            raise ValueError('公网回读路径无效')
+        probe = Request(PUBLIC_READER+path, method='HEAD', headers={'Cache-Control': 'no-cache'})
+        with opener.open(probe, timeout=timeout) as response:
+            cache = {value.strip().lower() for value in response.headers.get('Cache-Control', '').split(',')}
+            if (response.status != 200 or response.headers.get('X-Yuezhaolu-Release') != release_id
+                    or 'no-store' not in cache or response.headers.get('Age', '0') != '0'):
+                return False
+    return True
 
 
 def request(receiver_url, route, token, payload=None, *, timeout=240, capabilities=False):

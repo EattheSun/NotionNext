@@ -294,6 +294,7 @@ class ProductionReceiver(Receiver):
         # 鉴权仅由控制进程持有。
         env.pop('YUEZHAOLU_SYNC_TOKEN', None)
         env.pop('YUEZHAOLU_ISOLATED_SYNC_TOKEN', None)
+        env.pop('YUEZHAOLU_PRODUCTION_SYNC_TOKEN', None)
         with log_path.open('ab') as log:
             proc = subprocess.Popen(command, cwd=self.candidate, env=env,
                                     stdout=log, stderr=log, start_new_session=True)

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import json
+import os
 import uuid
 
 import local_server as s
@@ -25,6 +26,7 @@ class QueueTest(unittest.TestCase):
         self.metadata.start()
         self.addCleanup(self.metadata.stop)
         s.initialize()
+        self.target = q.SyncTarget('http://127.0.0.1:12345', 'test-only-token', 'isolated')
         self.release = 'b'*64
         self.built = []
         self.sent = []
@@ -35,7 +37,7 @@ class QueueTest(unittest.TestCase):
 
     def state(self):
         with closing(s.database()) as db:
-            return q.status(db, True)
+            return q.status(db, self.target)
 
     def build(self, db):
         self.built.append(1)
@@ -45,14 +47,14 @@ class QueueTest(unittest.TestCase):
         self.sent.append((release, generation))
 
     def test_saved_receipt_must_match_receiver(self):
-        config = ('http://127.0.0.1:12345', 'test-only-token')
+        config = self.target
         self.insert("""UPDATE public_sync_queue SET generation=2, verified=2,
                        phase='verified', previous_receipt=?""", (self.release,))
         saved = self.state()
         remote = dict(releaseId=self.release, generation=2, verified=True)
         with patch.object(q.public_sync, 'status', return_value=remote) as read:
             self.assertEqual(q.confirm_reader(saved, config), saved)
-            read.assert_called_once_with(*config, timeout=4)
+            read.assert_called_once_with(config.endpoint, config.token, timeout=4)
             read.return_value = dict(remote, releaseId='c'*64, generation=3)
             self.assertEqual(q.confirm_reader(saved, config)['state'], 'changed')
             read.return_value = dict(remote, generation=4)
@@ -65,6 +67,52 @@ class QueueTest(unittest.TestCase):
             self.assertEqual(q.confirm_reader(dict(saved, state='pending'), config)['state'], 'pending')
             read.assert_not_called()
         self.assertEqual(self.state(), saved)
+
+    def test_production_requires_public_match_before_recording_receipt(self):
+        target = self.target._replace(name='production')
+        remote = dict(releaseId=self.release, generation=1, verified=True)
+        self.insert("UPDATE public_sync_queue SET generation=1, phase='pending'")
+        with patch.object(q, 'configuration', return_value=target), \
+             patch.object(q, 'start') as worker, \
+             patch.object(q.public_sync, 'status', return_value=remote), \
+             patch.object(q.public_sync, 'send_release') as upload, \
+             patch.object(q.public_sync, 'public_release_matches', return_value=False) as public:
+            s.start_isolated_sync()
+            send = worker.call_args.args[3]
+            self.assertTrue(q.process(s.database, self.build, send))
+            self.assertEqual(self.state()['state'], 'failed')
+            self.assertEqual(self.state()['verifiedGeneration'], 0)
+            self.insert("UPDATE public_sync_queue SET retry_at=0")
+            public.return_value = True
+            self.assertTrue(q.process(s.database, self.build, send))
+            self.assertEqual(self.state()['state'], 'verified')
+            self.assertEqual(self.state()['verifiedGeneration'], 1)
+            upload.assert_not_called()
+            with closing(s.database()) as db:
+                saved = q.status(db, target)
+            self.assertEqual(saved['target'], 'production')
+            self.assertEqual(q.confirm_reader(saved, target), saved)
+            public.assert_called_with(self.release, paths=('/',))
+            public.return_value = False
+            self.assertEqual(q.confirm_reader(saved, target)['state'], 'changed')
+            public.side_effect = TimeoutError()
+            self.assertEqual(q.confirm_reader(saved, target)['state'], 'unreachable')
+
+    def test_sync_requires_one_explicit_loopback_target(self):
+        isolated = {'YUEZHAOLU_ISOLATED_SYNC_URL': self.target.endpoint,
+                    'YUEZHAOLU_ISOLATED_SYNC_TOKEN': self.target.token}
+        production = {'YUEZHAOLU_PRODUCTION_SYNC_URL': self.target.endpoint,
+                      'YUEZHAOLU_PRODUCTION_SYNC_TOKEN': self.target.token}
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(q.configuration())
+            os.environ.update(isolated)
+            self.assertEqual(q.configuration(), self.target)
+            os.environ.update(production)
+            self.assertIsNone(q.configuration())
+        with patch.dict(os.environ, production, clear=True):
+            self.assertEqual(q.configuration(), self.target._replace(name='production'))
+            os.environ['YUEZHAOLU_PRODUCTION_SYNC_URL'] = 'https://yuezhaolu.com/'
+            self.assertIsNone(q.configuration())
 
     def test_atomic_retry_and_concurrent_edit(self):
         self.insert("INSERT INTO articles VALUES(?,?,?,?)", (self.key,'测试','稿件','draft'))

@@ -605,7 +605,7 @@ def start_isolated_sync():
     if not config:
         return
     import public_sync
-    endpoint, token = config
+    endpoint, token, target = config
     output = ROOT.parent / '月昭录官网隔离发布'
 
     def build(db):
@@ -615,11 +615,14 @@ def start_isolated_sync():
 
     def send(release, generation):
         previous = public_sync.status(endpoint, token, capabilities=True)
-        public_sync.send_release(output/release, endpoint, token, expected_previous=previous.get('releaseId'),
-                                 generation=generation, reuse=previous.get('fileReuse') == public_sync.REUSE_PROTOCOL)
-        latest = public_sync.status(endpoint, token)
-        if latest.get('releaseId') != release or latest.get('generation') != generation or latest.get('verified') is not True:
-            raise ValueError('隔离接收端回读未匹配本次选集')
+        if not sync_queue.matches_receipt(previous, release, generation):
+            public_sync.send_release(output/release, endpoint, token, expected_previous=previous.get('releaseId'),
+                                     generation=generation, reuse=previous.get('fileReuse') == public_sync.REUSE_PROTOCOL)
+            latest = public_sync.status(endpoint, token)
+            if not sync_queue.matches_receipt(latest, release, generation):
+                raise ValueError('接收端回读未匹配本次选集')
+        if target == 'production' and not public_sync.public_release_matches(release):
+            raise ValueError('公网读者回读未匹配本次选集')
 
     sync_queue.start(ROOT, database, build, send, lambda db: editable_document.synchronize(db, ROOT))
 

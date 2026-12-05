@@ -20,6 +20,29 @@ def release_payload(release_id, generation, previous):
 
 
 class ProductionSyncTest(unittest.TestCase):
+    def test_formal_public_confirmation_requires_new_version_and_no_store(self):
+        release_id = 'a'*64
+        response = Mock(status=200)
+        response.headers = {'X-Yuezhaolu-Release': release_id, 'Cache-Control': 'private, no-store'}
+        with patch.object(public_sync, 'build_opener') as build:
+            opener = build.return_value
+            opener.open.return_value.__enter__.return_value = response
+            self.assertTrue(public_sync.public_release_matches(release_id))
+            requests = [call.args[0] for call in opener.open.call_args_list]
+            self.assertEqual([request.full_url for request in requests],
+                             ['https://yuezhaolu.com/', 'https://yuezhaolu.com/archive',
+                              'https://yuezhaolu.com/rss/feed.json'])
+            self.assertTrue(all(request.get_method() == 'HEAD' and not request.has_header('Authorization')
+                                for request in requests))
+            response.headers['Age'] = '18'
+            self.assertFalse(public_sync.public_release_matches(release_id))
+            response.headers['Age'] = '0'
+            response.headers['Cache-Control'] = 's-maxage=60'
+            self.assertFalse(public_sync.public_release_matches(release_id))
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['X-Yuezhaolu-Release'] = 'b'*64
+            self.assertFalse(public_sync.public_release_matches(release_id))
+
     def test_readback_requires_release_header_and_no_store(self):
         release_id = 'a'*64
         headers = {'X-Yuezhaolu-Release': 'b'*64, 'Cache-Control': 'no-store'}

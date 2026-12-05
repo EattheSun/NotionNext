@@ -1,4 +1,4 @@
-"""官网同步任务与业务写操作共用 SQLite 事务，隔离接收端由本机显式启用。"""
+"""官网同步任务与业务写操作共用 SQLite 事务，接收端由本机显式启用。"""
 from contextlib import closing
 import fcntl
 import os
@@ -7,6 +7,7 @@ import re
 import sqlite3
 import threading
 import time
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 import public_sync
@@ -42,33 +43,57 @@ def initialize(db):
                 WHEN {condition} BEGIN {increment} END""")
 
 
+class SyncTarget(NamedTuple):
+    endpoint: str
+    token: str
+    name: str
+
+
 def configuration():
-    endpoint = os.getenv('YUEZHAOLU_ISOLATED_SYNC_URL', '')
-    token = os.getenv('YUEZHAOLU_ISOLATED_SYNC_TOKEN', '')
-    url = urlsplit(endpoint)
-    if url.scheme == 'http' and url.hostname in ('127.0.0.1','::1') and not url.username and not url.password and token:
-        return endpoint, token
-    return None
+    targets = []
+    for name, kind in (('isolated', 'ISOLATED'), ('production', 'PRODUCTION')):
+        endpoint = os.getenv(f'YUEZHAOLU_{kind}_SYNC_URL', '')
+        token = os.getenv(f'YUEZHAOLU_{kind}_SYNC_TOKEN', '')
+        if endpoint or token:
+            targets.append(SyncTarget(endpoint, token, name))
+    if len(targets) != 1:
+        return None
+    target, = targets
+    try:
+        url = urlsplit(target.endpoint)
+        port = url.port
+        valid = (url.scheme == 'http' and url.hostname == '127.0.0.1' and (port is None or port > 0)
+                 and not url.username and not url.password and url.path in ('', '/')
+                 and not url.query and not url.fragment)
+    except ValueError:
+        return None
+    return target if valid and target.token else None
 
 
-def status(db, configured):
+def status(db, target):
     row = db.execute('SELECT * FROM public_sync_queue WHERE singleton=1').fetchone()
-    return dict(state=row['phase'], target='isolated' if configured else None, generation=row['generation'],
+    return dict(state=row['phase'], target=target.name if target else None, generation=row['generation'],
                 verifiedGeneration=row['verified'], releaseId=row['previous_receipt'], error=row['error'], verifiedAt=row['verified_at'])
 
 
-def confirm_reader(result, config):
-    if not config or result['state'] != 'verified':
+def matches_receipt(receipt, release, generation):
+    return (isinstance(receipt, dict) and receipt.get('verified') is True
+            and receipt.get('releaseId') == release and receipt.get('generation') == generation)
+
+
+def confirm_reader(result, target):
+    if not target or result['state'] != 'verified':
         return result
     try:
-        receipt = public_sync.status(*config, timeout=4)
+        receipt = public_sync.status(target.endpoint, target.token, timeout=4)
         if not isinstance(receipt, dict):
             raise ValueError('接收端回执格式无效')
+        if not matches_receipt(receipt, result['releaseId'], result['verifiedGeneration']):
+            return dict(result, state='changed')
+        if target.name == 'production' and not public_sync.public_release_matches(result['releaseId'], paths=('/',)):
+            return dict(result, state='changed')
     except (OSError, ValueError):
         return dict(result, state='unreachable')
-    if (receipt.get('verified') is not True or receipt.get('releaseId') != result['releaseId']
-            or receipt.get('generation') != result['verifiedGeneration']):
-        return dict(result, state='changed')
     return result
 
 
