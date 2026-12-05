@@ -31,6 +31,16 @@ def read(port, path):
         conn.close()
 
 
+def reader_paths(records, manifest):
+    paths = {path for row in records for path in (row['href'], *row['aliases'])}
+    paths.update(asset['name'] for asset in manifest['media'])
+    about = manifest['site'].get('aboutPage')
+    if about:
+        page_id = about['id']
+        paths.update(('/article/'+page_id, '/article/'+page_id.replace('-', '')))
+    return paths
+
+
 def check(port, bundle, previous_bundle=None):
     records = json.loads((bundle/'lib/db/confirmed.json').read_bytes())
     def checked(path):
@@ -49,16 +59,17 @@ def check(port, bundle, previous_bundle=None):
             raise ValueError('公开媒体回读失败')
     if previous_bundle:
         old = json.loads((previous_bundle/'lib/db/confirmed.json').read_bytes())
-        occupied = {p for row in records for p in [row['href'], *row['aliases']]}
-        for row in old:
-            for path in {row['href'], *row['aliases']} - occupied:
-                code, _, data, _ = read(port, path)
-                if code != 404:
-                    raise ValueError('已撤回的旧地址仍能访问 '+path)
+        previous_manifest = json.loads((previous_bundle/'manifest.json').read_bytes())
+        withdrawn = reader_paths(old, previous_manifest) - reader_paths(records, manifest)
+        for path in sorted(withdrawn):
+            code, _, _, _ = read(port, path)
+            if code != 404:
+                raise ValueError('已撤回的地址或媒体仍可访问 '+path)
     for path in ('/', '/archive', '/tag', '/category', '/search'):
         checked(path)
-    if checked('/rss/feed.json') != (bundle/'public/rss/feed.json').read_bytes():
-        raise ValueError('订阅回读与选集不一致')
+    for path in ('/rss/feed.xml', '/rss/atom.xml', '/rss/feed.json'):
+        if checked(path) != (bundle/('public'+path)).read_bytes():
+            raise ValueError('订阅回读与选集不一致 '+path)
     for row in records:
         html = checked(row['href']).decode()
         match = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
@@ -104,8 +115,18 @@ class Receiver:
     @staticmethod
     def stop(active):
         if active and active[1].poll() is None:
-            os.killpg(active[1].pid, signal.SIGTERM)
-            active[1].wait(timeout=15)
+            proc = active[1]
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+            except ProcessLookupError:
+                proc.wait()
 
     def receive(self, payload):
         with self.lock:
@@ -176,7 +197,7 @@ class Receiver:
         with (slot/'next.log').open('wb') as log:
             proc = subprocess.Popen(['node','node_modules/next/dist/bin/next','dev','-H','127.0.0.1','-p',str(port)],
                                     cwd=runtime, stdout=log, stderr=log, start_new_session=True)
-        pending = (port, proc, {})
+        pending = (port, proc, {}, bundle)
         try:
             for _ in range(100):
                 if proc.poll() is not None:
@@ -188,8 +209,6 @@ class Receiver:
                     time.sleep(.2)
             count = check(port, bundle, previous[3] if previous else None)
             receipt = dict(releaseId=release_id, generation=generation, articles=count, verified=True)
-            self.active = (port,proc,receipt,bundle)
-            check(self.reader_port, bundle, previous[3] if previous else None)
             receipt["elapsedSeconds"] = round(time.monotonic()-started, 2)
             if restored is None:
                 self.persist(slot, receipt)
@@ -197,10 +216,9 @@ class Receiver:
                 if count != restored['articles']:
                     raise ValueError('恢复版本的文章数量不匹配')
                 receipt = restored
-                self.active = (port, proc, receipt, bundle)
+            self.active = (port, proc, receipt, bundle)
             self.verified = receipt
         except Exception:
-            self.active = previous
             self.stop(pending)
             raise
         self.stop(previous)

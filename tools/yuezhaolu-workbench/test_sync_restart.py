@@ -1,4 +1,6 @@
 """显式启用的本机真实 HEO 接收器重启验收。"""
+import hashlib
+import json
 import os
 from pathlib import Path
 import secrets
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import isolated_sync_receiver
 import public_sync
@@ -46,8 +49,9 @@ class RestartTest(unittest.TestCase):
                         receipt = public_sync.send_release(bundle,url,token,None,1)
                     else:
                         self.assertEqual(state, receipt)
-                    status, _, content, _ = isolated_sync_receiver.read(reader,'/rss/feed.json')
-                    self.assertEqual((status, content), (200,(bundle/'public/rss/feed.json').read_bytes()))
+                    for path in ('/rss/feed.xml', '/rss/atom.xml', '/rss/feed.json'):
+                        status, _, content, _ = isolated_sync_receiver.read(reader, path)
+                        self.assertEqual((status, content), (200, (bundle/('public'+path)).read_bytes()))
                 finally:
                     proc.terminate()
                     proc.wait(timeout=30)
@@ -55,7 +59,6 @@ class RestartTest(unittest.TestCase):
 
 class PointerTest(unittest.TestCase):
     def test_damaged_slot_is_rejected_before_start(self):
-        import json
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             slot = root/'heo-fixture'
@@ -72,3 +75,39 @@ class PointerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'文件发生变化'):
                 receiver.restore()
             self.assertIsNone(receiver.active)
+
+    def test_readback_rejects_withdrawn_media_and_stale_atom(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            shared = '/media/'+'a'*64+'.jpg'
+            withdrawn = '/media/'+'b'*64+'.jpg'
+            media = lambda path: {'name': path, 'sha256': hashlib.sha256(path.encode()).hexdigest()}
+            current, previous = root/'current', root/'previous'
+            for bundle, records, manifest_media in (
+                (current, [], [media(shared)]),
+                (previous, [{'href': '/old-story', 'aliases': ['/alias']}], [media(shared), media(withdrawn)]),
+            ):
+                (bundle/'lib/db').mkdir(parents=True)
+                (bundle/'lib/db/confirmed.json').write_text(json.dumps(records))
+                (bundle/'manifest.json').write_text(json.dumps({'site': {}, 'media': manifest_media}))
+            (current/'public/rss').mkdir(parents=True)
+            for name in ('feed.xml', 'atom.xml', 'feed.json'):
+                (current/'public/rss'/name).write_text(name)
+
+            stale = {withdrawn, '/rss/atom.xml'}
+            def read(_port, path):
+                if path in stale:
+                    return 200, None, b'stale', None
+                if path in (withdrawn, '/old-story', '/alias'):
+                    return 404, None, b'', None
+                body = (current/('public'+path)).read_bytes() if path.startswith('/rss/') else path.encode()
+                return 200, None, body, None
+
+            with patch.object(isolated_sync_receiver, 'read', side_effect=read):
+                with self.assertRaisesRegex(ValueError, '已撤回的地址或媒体仍可访问'):
+                    isolated_sync_receiver.check(0, current, previous)
+                stale.remove(withdrawn)
+                with self.assertRaisesRegex(ValueError, '/rss/atom.xml'):
+                    isolated_sync_receiver.check(0, current, previous)
+                stale.clear()
+                self.assertEqual(isolated_sync_receiver.check(0, current, previous), 0)
