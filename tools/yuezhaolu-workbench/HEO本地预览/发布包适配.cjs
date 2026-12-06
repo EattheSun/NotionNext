@@ -67,7 +67,7 @@ function installPublication(bundle, runtime, { runtimeReader = false } = {}) {
       fs.writeFileSync(path.join(pageDirectory, key + '.js'), moduleText, { flag: 'wx' })
     }
   }
-  const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true),
+  const settings = { TITLE: site.title, DESCRIPTION: site.description, AUTHOR: site.author, BIO: site.bio, LINK: site.origin, HEO_POST_LIST_COVER: String(site.showPostCover ?? true),
     HEO_HERO_RECOMMEND_POST_TAG: site.heroRecommendTag ?? '推荐',
     HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME: String(site.heroRecommendSortByUpdated ?? false),
     POSTS_PER_PAGE: site.postsPerPage ?? 12, POSTS_SORT_BY: site.postsSortBy ?? 'manual', BEI_AN: site.beiAn ?? undefined,

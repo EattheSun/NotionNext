@@ -95,6 +95,9 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
     (contactEmail && !/^[a-zA-Z0-9.!#$%&'*+\/=?^_\x60{|}~-]{1,64}@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(contactEmail)))) {
     throw Error('公开联系邮箱无效')
   }
+  const bio = input.site.bio
+  if (bio !== undefined && (typeof bio !== 'string' || !bio.trim() ||
+      [...bio].length > 120 || /[\x00-\x1f\x7f]/.test(bio))) throw Error('官网身份介绍文案无效')
   const notice = input.site.notice ?? undefined
   if (notice !== undefined && (typeof notice !== 'string' || [...notice].length > 1000)) throw Error('官网公告无效')
   const subscriptionText = fs.readFileSync(path.join(__dirname, 'HEO本地预览/订阅说明.txt'), 'utf8').trim()
@@ -105,6 +108,7 @@ function buildPublication(input, mediaRoot, { marked, parseFragment, layout, art
     return '<p>' + escape(block) + '</p>'
   }).join('')
   const site = { subscriptionHtml, notice, origin: origin.origin, title: String(input.site.title), description: String(input.site.description), author: String(input.site.author), showPostCover, heroRecommendTag, heroRecommendSortByUpdated, postsPerPage, postsSortBy, beiAn, beiAnLink, beiAnGongAn, contactEmail, customRightClickMenu }
+  if (bio !== undefined) site.bio = bio
   if (Object.hasOwn(input.site, 'navigationItems')) {
     if (!Array.isArray(layout.navigation)) throw Error('网站菜单无效')
     site.navigation = layout.navigation

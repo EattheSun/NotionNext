@@ -47,6 +47,7 @@ export async function fetchGlobalAllData({ snapshot = loadSnapshot() } = {}) {
       BEI_AN: site.beiAn ?? '', BEI_AN_LINK: site.beiAnLink ?? '', BEI_AN_GONGAN: site.beiAnGongAn ?? '',
       CUSTOM_RIGHT_CLICK_CONTEXT_MENU: site.customRightClickMenu === true,
       CONTACT_EMAIL: Buffer.from(site.contactEmail ?? '', 'utf8').toString('base64'),
+      ...(site.bio === undefined ? {} : { BIO: site.bio }),
       CUSTOM_MENU: true
     }
   }

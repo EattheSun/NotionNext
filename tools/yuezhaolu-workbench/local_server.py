@@ -27,10 +27,10 @@ SYNC_OUTPUT_NAME = '月昭录官网隔离发布'
 sys.path.insert(0, str(ROOT.parents[1] / "01-总资料" / "排版主题"))
 from article_statement import statement_html, strip_statement
 
-SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "HEO_POST_LIST_COVER": "true",
+SITE_DEFAULTS = {"TITLE": "月昭录", "DESCRIPTION": "月昭的个人博客", "AUTHOR": "月昭", "BIO": site_release.DEFAULT_BIO, "HEO_POST_LIST_COVER": "true",
                  "HEO_HERO_RECOMMEND_POST_TAG": "推荐", "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": "false", "POSTS_PER_PAGE": "12", "POSTS_SORT_BY": "manual",
                  "BEI_AN": "粤ICP备2026195796号-2", "BEI_AN_LINK": "https://beian.miit.gov.cn/", "BEI_AN_GONGAN": "", "CONTACT_EMAIL": "", "SITE_NOTICE": "", "CUSTOM_RIGHT_CLICK_CONTEXT_MENU": "false"}
-SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "HEO_POST_LIST_COVER": 5,
+SITE_LIMITS = {"TITLE": 80, "DESCRIPTION": 500, "AUTHOR": 80, "BIO": 120, "HEO_POST_LIST_COVER": 5,
                "HEO_HERO_RECOMMEND_POST_TAG": 80, "HEO_HERO_RECOMMEND_POST_SORT_BY_UPDATE_TIME": 5, "POSTS_PER_PAGE": 16, "POSTS_SORT_BY": 6,
                "BEI_AN": 120, "BEI_AN_LINK": 2048, "BEI_AN_GONGAN": 120, "CONTACT_EMAIL": 254, "SITE_NOTICE": 1000, "CUSTOM_RIGHT_CLICK_CONTEXT_MENU": 5}
 
@@ -369,6 +369,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or self.headers.get('Origin') != 'http://'+self.headers['Host']:
             return self.send_error(403)
+        if self.path == '/api/site-sync/retry':
+            with database() as db:
+                db.execute("""UPDATE public_sync_queue SET retry_at=0
+                    WHERE singleton=1 AND phase='failed' AND generation>verified""")
+            return self.output(b'{}')
         if self.path == '/api/site-release':
             try:
                 size = int(self.headers.get('Content-Length', 0))
@@ -516,6 +521,8 @@ class Handler(BaseHTTPRequestHandler):
                 if any(not isinstance(value, str) or len(value.strip()) > SITE_LIMITS[key] for key, value in values.items()):
                     raise ValueError
                 clean = {key: value.strip() for key, value in values.items()}
+                if "BIO" in clean and re.search(r"[\x00-\x1f\x7f]", clean["BIO"]):
+                    raise ValueError
                 for key, value in clean.items():
                     if not value and key not in ("HEO_HERO_RECOMMEND_POST_TAG", "BEI_AN", "BEI_AN_LINK", "BEI_AN_GONGAN", "CONTACT_EMAIL", "SITE_NOTICE"):
                         raise ValueError

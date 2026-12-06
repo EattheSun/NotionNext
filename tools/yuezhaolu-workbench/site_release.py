@@ -16,6 +16,7 @@ import site_navigation
 
 ORIGIN = "https://yuezhaolu.com"
 RELEASE_VERSION = "workbench-1"
+DEFAULT_BIO = "当代修行者x布愿者"
 
 
 class ReleaseError(ValueError):
@@ -271,6 +272,8 @@ def generate(db, root, settings, get_publication, freeze_preview, *, candidate=N
                      navigationItems=site_navigation.read(db)['items']),
         'items': [],
     }
+    if site.get('BIO') and site['BIO'] != DEFAULT_BIO:
+        manifest['site']['bio'] = site['BIO']
     with tempfile.TemporaryDirectory(prefix='moon-release-input-') as temporary:
         directory = Path(temporary)
         source = root / '90-工作计划'

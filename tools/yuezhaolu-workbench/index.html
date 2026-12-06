@@ -19,6 +19,8 @@
 <label>站点名称<input name="TITLE" required maxlength="80"></label>
 <label>站点简介<textarea name="DESCRIPTION" required maxlength="500"></textarea></label>
 <label>署名<input name="AUTHOR" required maxlength="80"></label>
+<label>身份介绍文案<input name="BIO" required maxlength="120" aria-describedby="siteBioHelp"></label>
+<small id="siteBioHelp">用于首页与文章页的页脚署名和桌面滚动导航。</small>
 <label>文章列表顺序<select name="POSTS_SORT_BY"><option value="manual">手动顺序</option><option value="date">按发布日期</option></select></label>
 <label>文章每页篇数<input name="POSTS_PER_PAGE" type="number" min="1" max="9007199254740991" step="1" required></label>
 <label>文章列表封面<select name="HEO_POST_LIST_COVER"><option value="true">显示</option><option value="false">隐藏</option></select></label>
@@ -34,6 +36,8 @@
 <details id="originalPages"><summary>原 Notion 独立页面</summary><div id="originalPageRows"></div></details>
 <details id="originalConfig"><summary>查看原 Notion 配置</summary><div id="originalConfigRows"></div></details>
 <p id="siteSettingsStatus" role="status"></p>
+<p id="siteSettingsSyncStatus" role="status"></p>
+<button type="button" id="retrySiteSync" hidden>重试同步</button>
 <button type="submit">保存设置</button>
 <a class="button" href="http://127.0.0.1:3299/" target="_blank" rel="noopener">预览首页</a>
 <button type="button" onclick="this.closest('dialog').close()">关闭</button>
@@ -61,14 +65,18 @@ async function openSite(id=crypto.randomUUID(),useTemplate=false){
 $('manageSite').onclick=()=>openSite();
 $('newTemplateDraft').onclick=()=>openSite(crypto.randomUUID(),true);
 let syncStatusPending = false;
+let syncStatusRevision = 0;
 async function loadSyncStatus() {
   if (syncStatusPending || view !== 'site' || document.hidden || location.protocol === 'file:') return;
   syncStatusPending = true;
+  const revision = syncStatusRevision;
   let message;
+  let failed = false;
   try {
     const response = await fetch('/api/site-sync', {cache:'no-store'});
     if (!response.ok) throw Error();
     const {state, target} = await response.json();
+    failed = Boolean(target && state === 'failed');
     const destination = target === 'production' ? '官网' : target === 'isolated' ? '隔离站' : '';
     if (!destination) {
       message = '本地保存 · 尚未连接同步目标';
@@ -90,7 +98,11 @@ async function loadSyncStatus() {
     syncStatusPending = false;
   }
   const label = $('siteSyncStatus');
-  if (view === 'site' && label.textContent !== message) label.textContent = message;
+  if (view !== 'site' || revision !== syncStatusRevision) return;
+  if (label.textContent !== message) label.textContent = message;
+  const settingsLabel = $('siteSettingsSyncStatus');
+  if (settingsLabel.textContent !== message) settingsLabel.textContent = message;
+  $('retrySiteSync').hidden = !failed;
 }
 setInterval(loadSyncStatus, 3000);
 document.addEventListener('visibilitychange', loadSyncStatus);
@@ -127,6 +139,19 @@ $('buildSiteRelease').onclick=async event=>{
     result.textContent=receiptLabel(receipt);
   }catch(error){result.textContent=error instanceof TypeError?'无法连接本机工作台，请检查本地服务后重试。':error instanceof SyntaxError?'本机服务未返回版本回执，请检查服务版本。':error.message;}
   finally{button.disabled=false;}
+};
+$('retrySiteSync').onclick = async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/site-sync/retry', {method:'POST'});
+    if (!response.ok) throw Error();
+    await loadSyncStatus();
+  } catch {
+    $('siteSettingsStatus').textContent = '暂时无法请求重试。';
+  } finally {
+    button.disabled = false;
+  }
 };
 const settingsForm=$('siteSettingsForm');
 const settingsStatus=$('siteSettingsStatus');
@@ -213,8 +238,17 @@ settingsForm.onsubmit=async event=>{
     });
     if(response.status===409){settingsStatus.textContent='设置已在另一窗口更新。请复制未保存内容，再重新打开设置。';return;}
     if(!response.ok)throw Error();
-    settingsVersion=(await response.json()).version;
-    settingsStatus.textContent='已保存，可在本地首页预览查看。';
+    const {version}=await response.json();
+    if(version!==settingsVersion){
+      ++syncStatusRevision;
+      const pending='正在确认同步状态…';
+      $('siteSyncStatus').textContent=pending;
+      $('siteSettingsSyncStatus').textContent=pending;
+      $('retrySiteSync').hidden=true;
+    }
+    settingsVersion=version;
+    settingsStatus.textContent='设置已保存到本地。';
+    loadSyncStatus();
   }catch{settingsStatus.textContent='保存失败，请重试。';}
   finally{settingsSave.disabled=false;}
 };
