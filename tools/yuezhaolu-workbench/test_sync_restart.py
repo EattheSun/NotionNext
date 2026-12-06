@@ -58,23 +58,59 @@ class RestartTest(unittest.TestCase):
 
 
 class PointerTest(unittest.TestCase):
+    def make_slot(self, root, name, release_id):
+        slot = root/name
+        bundle = slot/'bundle'
+        data = {'scope':'isolated-publication','releaseId':release_id,'media':[]}
+        for name in public_sync.filenames(data):
+            path = bundle/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('{}')
+        (bundle/'manifest.json').write_text(json.dumps(data))
+        return slot
+
     def test_damaged_slot_is_rejected_before_start(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            slot = root/'heo-fixture'
-            bundle = slot/'bundle'
-            data = {'scope':'isolated-publication','releaseId':'a'*64,'media':[]}
-            for name in public_sync.filenames(data):
-                p = bundle/name
-                p.parent.mkdir(parents=True,exist_ok=True)
-                p.write_text('{}')
-            (bundle/'manifest.json').write_text(json.dumps(data))
-            receiver = isolated_sync_receiver.Receiver(root,root,0)
-            receiver.persist(slot,dict(releaseId=data['releaseId'],generation=3,verified=True,articles=0))
-            (bundle/'lib/db/confirmed.json').write_text('[]')
-            with self.assertRaisesRegex(ValueError,'文件发生变化'):
+            release_id = 'a'*64
+            slot = self.make_slot(root, 'heo-fixture', release_id)
+            receiver = isolated_sync_receiver.Receiver(root, root, 0)
+            receiver.persist(slot, dict(releaseId=release_id, generation=3, verified=True, articles=0))
+            (slot/'bundle/lib/db/confirmed.json').write_text('[]')
+            with self.assertRaisesRegex(ValueError, '文件发生变化'):
                 receiver.restore()
             self.assertIsNone(receiver.active)
+
+    def test_failed_bundle_sync_cannot_replace_verified_pointer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            receiver = isolated_sync_receiver.Receiver(root, root, 0)
+            previous = self.make_slot(root, 'heo-old', 'a'*64)
+            candidate = self.make_slot(root, 'heo-new', 'b'*64)
+            receiver.persist(previous, dict(releaseId='a'*64, generation=1, verified=True, articles=0))
+            pointer = root/'verified.json'
+            previous_pointer = pointer.read_bytes()
+            actual_sync = receiver.sync_path
+
+            def fail_file_sync(path):
+                if path == candidate/'bundle/lib/db/confirmed.json':
+                    raise OSError('fixture: bundle write failed')
+                actual_sync(path)
+
+            receipt = dict(releaseId='b'*64, generation=2, verified=True, articles=0)
+            with patch.object(receiver, 'sync_path', side_effect=fail_file_sync):
+                with self.assertRaisesRegex(OSError, 'bundle write failed'):
+                    receiver.persist(candidate, receipt)
+            self.assertEqual(pointer.read_bytes(), previous_pointer)
+
+            with patch.object(receiver, 'sync_path', wraps=actual_sync) as sync:
+                receiver.persist(candidate, receipt)
+            synced = [call.args[0] for call in sync.call_args_list]
+            self.assertEqual(synced[-3:], [candidate, root, root])
+            self.assertLess(synced.index(candidate/'bundle/lib/db/confirmed.json'),
+                            synced.index(candidate/'bundle/lib/db'))
+            self.assertLess(synced.index(candidate/'bundle/lib/db'), synced.index(candidate/'bundle'))
+            self.assertEqual(json.loads(pointer.read_bytes())['receipt'], receipt)
 
     def test_readback_rejects_withdrawn_media_and_stale_atom(self):
         with tempfile.TemporaryDirectory() as temp:

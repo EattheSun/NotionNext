@@ -208,17 +208,35 @@ class Receiver:
 
     def persist(self, slot, receipt, state_directory=None):
         state_directory = self.root if state_directory is None else state_directory
-        state = dict(slot=slot.name, receipt=receipt, files=self.fingerprints(slot/'bundle'))
+        bundle = slot/'bundle'
+        files = self.fingerprints(bundle)
+        if state_directory == self.root:
+            directories = {slot, bundle}
+            for name in files:
+                path = bundle/name
+                self.sync_path(path)
+                directory = path.parent
+                while directory != bundle:
+                    directories.add(directory)
+                    directory = directory.parent
+            for directory in sorted(directories, key=lambda path: (-len(path.parts), path)):
+                self.sync_path(directory)
+            self.sync_path(self.root)
+        state = dict(slot=slot.name, receipt=receipt, files=files)
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf8', dir=state_directory, delete=False) as out:
             json.dump(state, out)
             out.flush()
             os.fsync(out.fileno())
         os.replace(out.name, state_directory/'verified.json')
-        directory = os.open(state_directory, os.O_RDONLY)
+        self.sync_path(state_directory)
+
+    @staticmethod
+    def sync_path(path):
+        descriptor = os.open(path, os.O_RDONLY)
         try:
-            os.fsync(directory)
+            os.fsync(descriptor)
         finally:
-            os.close(directory)
+            os.close(descriptor)
 
     def restore(self):
         pointer = self.root/'verified.json'
