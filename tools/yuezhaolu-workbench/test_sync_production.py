@@ -1,4 +1,5 @@
 import base64
+from email.message import Message
 import hashlib
 import json
 from pathlib import Path
@@ -49,7 +50,10 @@ class ProductionSyncTest(unittest.TestCase):
     def test_formal_public_confirmation_requires_new_version_and_no_store(self):
         release_id = 'a'*64
         response = Mock(status=200)
-        response.headers = {'X-Yuezhaolu-Release': release_id, 'Cache-Control': 'private, no-store'}
+        response.headers = Message()
+        response.headers['X-Yuezhaolu-Release'] = release_id
+        response.headers['Cache-Control'] = 'private'
+        response.headers['Cache-Control'] = 'no-store'
         with patch.object(public_sync, 'build_opener') as build:
             opener = build.return_value
             opener.open.return_value.__enter__.return_value = response
@@ -60,13 +64,32 @@ class ProductionSyncTest(unittest.TestCase):
                               'https://yuezhaolu.com/rss/feed.json'])
             self.assertTrue(all(request.get_method() == 'HEAD' and not request.has_header('Authorization')
                                 for request in requests))
-            response.headers['Age'] = '18'
-            self.assertFalse(public_sync.public_release_matches(release_id))
+            invalid_headers = (
+                ('Age', '18'), ('Cache-Control', 's-maxage=60'),
+                ('Cache-Control', 'stale-while-revalidate=60'),
+                ('Cache-Control', 'public'), ('X-Yuezhaolu-Release', release_id),
+                ('X-Yuezhaolu-Release', 'b'*64),
+            )
+            for name, value in invalid_headers:
+                with self.subTest(name=name, value=value):
+                    valid = response.headers
+                    response.headers = Message()
+                    for key, old_value in valid.items():
+                        response.headers[key] = old_value
+                    response.headers[name] = value
+                    self.assertFalse(public_sync.public_release_matches(release_id))
+                    response.headers = valid
             response.headers['Age'] = '0'
-            response.headers['Cache-Control'] = 's-maxage=60'
+            self.assertTrue(public_sync.public_release_matches(release_id))
+            response.headers['Age'] = '0'
+            self.assertFalse(public_sync.public_release_matches(release_id))
+            del response.headers['Age']
+            del response.headers['Cache-Control']
+            response.headers['Cache-Control'] = 's-maxage=0'
             self.assertFalse(public_sync.public_release_matches(release_id))
             response.headers['Cache-Control'] = 'no-store'
-            response.headers['X-Yuezhaolu-Release'] = 'b'*64
+            self.assertTrue(public_sync.public_release_matches(release_id))
+            response.headers.replace_header('X-Yuezhaolu-Release', 'b'*64)
             self.assertFalse(public_sync.public_release_matches(release_id))
 
     def test_readback_requires_release_header_and_no_store(self):

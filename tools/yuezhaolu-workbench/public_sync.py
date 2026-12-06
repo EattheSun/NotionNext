@@ -33,6 +33,24 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def _uncached_response(headers):
+    directives = {
+        part.strip().lower()
+        for line in headers.get_all('Cache-Control', [])
+        for part in line.split(',')
+    }
+    if 'no-store' not in directives or headers.get_all('Age', ['0']) != ['0']:
+        return False
+    for directive in directives:
+        name, _, value = directive.partition('=')
+        name = name.strip()
+        if name in {'public', 'immutable', 'stale-while-revalidate', 'stale-if-error'}:
+            return False
+        if name in {'max-age', 's-maxage'} and value.strip() not in {'0', '"0"'}:
+            return False
+    return True
+
+
 def public_release_matches(release_id, *, paths=PUBLIC_CHECK_PATHS, timeout=4):
     """匿名 HTTPS 请求核对真正服务给读者的版本及缓存行为。"""
     if not isinstance(release_id, str) or not re.fullmatch('[0-9a-f]{64}', release_id):
@@ -43,9 +61,8 @@ def public_release_matches(release_id, *, paths=PUBLIC_CHECK_PATHS, timeout=4):
             raise ValueError('公网回读路径无效')
         probe = Request(PUBLIC_READER+path, method='HEAD', headers={'Cache-Control': 'no-cache'})
         with opener.open(probe, timeout=timeout) as response:
-            cache = {value.strip().lower() for value in response.headers.get('Cache-Control', '').split(',')}
-            if (response.status != 200 or response.headers.get('X-Yuezhaolu-Release') != release_id
-                    or 'no-store' not in cache or response.headers.get('Age', '0') != '0'):
+            if (response.status != 200 or response.headers.get_all('X-Yuezhaolu-Release') != [release_id]
+                    or not _uncached_response(response.headers)):
                 return False
     return True
 
