@@ -20,6 +20,32 @@ def release_payload(release_id, generation, previous):
 
 
 class ProductionSyncTest(unittest.TestCase):
+    def test_reader_exit_escapes_control_loop_for_service_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = Path(folder)
+            for relative in ('.next/BUILD_ID', 'node_modules/next/dist/bin/next'):
+                file = runtime/relative
+                file.parent.mkdir(parents=True)
+                file.touch()
+            receiver = isolated_sync_receiver.ProductionReceiver(runtime, runtime, 100)
+            proc = Mock()
+            proc.poll.return_value = None
+            active = (100, proc, {}, runtime)
+
+            def tick(server):
+                server.service_actions()  # Bootstrap with no reader.
+                receiver.active = active
+                server.service_actions()  # A running reader keeps serving.
+                proc.poll.return_value = -9
+                server.service_actions()
+
+            server = isolated_sync_receiver.ThreadingHTTPServer
+            with patch.object(server, 'server_bind'), patch.object(server, 'server_activate'), \
+                 patch.object(server, 'serve_forever', tick), patch.object(receiver, 'stop') as stop:
+                with self.assertRaisesRegex(RuntimeError, '生产读者进程已退出'):
+                    isolated_sync_receiver.serve(receiver, 'unused-test-token', 0)
+                stop.assert_called_once_with(active)
+
     def test_formal_public_confirmation_requires_new_version_and_no_store(self):
         release_id = 'a'*64
         response = Mock(status=200)

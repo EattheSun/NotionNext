@@ -299,6 +299,10 @@ class ProductionReceiver(Receiver):
         if not (runtime/'.next/BUILD_ID').is_file() or not (self.standalone or next_cli.is_file()):
             raise ValueError('需要已构建的 Next 生产运行目录')
 
+    def reader_failed(self):
+        active = self.active
+        return active is not None and active[1].poll() is not None
+
     def prepare(self, slot, bundle):
         # 候选已经从包解出。生产版本共用同一构建。
         pass
@@ -370,6 +374,15 @@ class ProductionReceiver(Receiver):
 
 
 def serve(receiver, token, control_port):
+    production = isinstance(receiver, ProductionReceiver)
+
+    class ControlServer(ThreadingHTTPServer):
+        def service_actions(self):
+            if production and receiver.reader_failed():
+                with receiver.lock:
+                    if receiver.reader_failed():
+                        raise RuntimeError('生产读者进程已退出，需要重启接收服务')
+
     class Reader(BaseHTTPRequestHandler):
         def do_GET(self):
             active = receiver.active
@@ -404,6 +417,8 @@ def serve(receiver, token, control_port):
                 return self.send_error(403)
             if self.path != '/sync/status':
                 return self.send_error(404)
+            if production and receiver.reader_failed():
+                return self.send_error(503)
             state = receiver.status()
             if self.headers.get('X-Yuezhaolu-Sync') == public_sync.REUSE_PROTOCOL:
                 state = dict(state, fileReuse=public_sync.REUSE_PROTOCOL, generationGuard=public_sync.GENERATION_GUARD)
@@ -423,8 +438,8 @@ def serve(receiver, token, control_port):
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
                 return self.send_error(409, explain=str(error))
             self.reply(receipt)
-    with ThreadingHTTPServer(('127.0.0.1',control_port),Control) as control:
-        if isinstance(receiver, ProductionReceiver):
+    with ControlServer(('127.0.0.1', control_port), Control) as control:
+        if production:
             try:
                 receiver.restore()
                 control.serve_forever()
